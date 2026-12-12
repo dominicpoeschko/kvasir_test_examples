@@ -1,0 +1,132 @@
+# The tree's pass condition: every example builds warning-free (-Weverything -pedantic-errors)
+# for all six boards, in the release_log variant. One job per board, the same six trees and
+# the same configure lines as `just build-all` (scripts/build.sh is the cmake equivalent).
+#
+# The SDK and the packages are sibling checkouts of this repository, the layout CMakeLists.txt
+# and the justfile assume (KVASIR_ROOT=../Kvasir_SDK, CHIP_ROOT=../chip_rp2350, ../chip_rp2040
+# computed for the RP2040 boards, ../kvasir_devices - which carries the network stack -, ../gfx
+# optional). They are private, so every checkout below needs a token that can read them.
+#
+# TODO(dominic): create a fine-grained PAT (or a deploy key per repository) with read access to
+#                kvasir-io/Kvasir_SDK, chip_rp2350, chip_rp2040 and kvasir_devices and store it
+#                as the repository secret KVASIR_SIBLINGS_TOKEN.
+# TODO(dominic): gfx has no remote on the bench (a local repository only). Without it the tree
+#                builds, but loses 17, 18, 20 and 30 - the configure says so. Push it, fill in
+#                the repository name marked below, and drop `continue-on-error` from its
+#                checkout step.
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  # every example through clang-tidy (the pushes tidy what they change)
+  schedule:
+    - cron: '0 4 * * 6'
+
+jobs:
+  build:
+    name: ${{ matrix.board }}
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/kvasirio/rp2350:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # EXAMPLES_BOARD values; the build directory is the justfile's for that board
+        include:
+          - { board: feather_rp2350, tree: build }
+          - { board: pico2_w5500, tree: build_pico2 }
+          - { board: pico2_w, tree: build_pico2w }
+          - { board: rp2350b, tree: build_rp2350b }
+          - { board: pico, tree: build_pico }
+          - { board: pico_w, tree: build_picow }
+
+    steps:
+      - name: Checkout test_examples
+        uses: actions/checkout@v7
+        with:
+          path: test_examples
+
+      - name: Checkout Kvasir_SDK
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/Kvasir_SDK
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: Kvasir_SDK
+          submodules: recursive
+
+      - name: Checkout chip_rp2350
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/chip_rp2350
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: chip_rp2350
+          submodules: recursive
+
+      # chip_rp2040/src/chip/rp_common is a submodule of the same rp_common the RP2350 package
+      # carries (a symlink into ../chip_rp2350 on the bench); a recursive checkout is enough.
+      - name: Checkout chip_rp2040
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/chip_rp2040
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: chip_rp2040
+          submodules: recursive
+
+      - name: Checkout kvasir_devices
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/kvasir_devices
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: kvasir_devices
+          submodules: recursive
+
+      - name: Checkout gfx (optional, see the TODO at the top)
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/gfx # TODO(dominic): the real remote
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: gfx
+          submodules: recursive
+
+      - name: Configure git safe directories
+        run: git config --global --add safe.directory '*'
+
+      # KVASIR_ROOT / CHIP_ROOT / GFX_ROOT default to the siblings checked out above, kvasir_devices is found next
+      # to the SDK (kvasir_locate DEVICES);
+      # the RP2040 boards get no CHIP_ROOT (scripts/configure.sh knows). release_log is the
+      # variant `just build-all` and the bench flash by default; the script fails on any
+      # compiler diagnostic, which is the whole test.
+      - name: Build every example, release_log, warning-free
+        working-directory: test_examples
+        env:
+          EXAMPLES_BOARD: ${{ matrix.board }}
+          BUILD_TARGET: all_release_log
+        run: ./scripts/build.sh ${{ matrix.tree }}
+
+      - name: Count the executables
+        working-directory: test_examples
+        run: ls ${{ matrix.tree }}/*_release_log.elf | wc -l
+
+      # the links that must fail (CMakeLists.txt, 188_two_main_tus_link: StartUp.hpp in two TUs of one image fails on
+      # the one-TU guard's duplicate symbol)
+      - name: Must-fail links
+        working-directory: test_examples
+        run: ctest --test-dir ${{ matrix.tree }} -L must_fail --output-on-failure
+
+      # clang-tidy over the board's tree (the checked-out Kvasir_SDK's tools/tidy.py and .clang-tidy), the release_log
+      # commands this job built: a push or pull request tidies the examples its change reaches (their include sets come
+      # from the build's depfiles), the weekly run every example. This repository's findings fail, the libraries' are
+      # counted as foreign.
+      - name: clang-tidy
+        uses: kvasir-io/Kvasir_SDK/.github/actions/tidy@master
+        timeout-minutes: 300
+        with:
+          trees: test_examples/${{ matrix.tree }}
+          repo: test_examples
+          sdk: Kvasir_SDK
+          variant: release_log
+          mode: ${{ github.event_name == 'schedule' && 'full' || 'changed' }}

@@ -1,0 +1,4 @@
+# 193_stack_bound's notes for the stack bound (Kvasir_SDK cmake/tools/stack_bound.py, STACK_BOUND_NOTES): the one
+# target of the function pointer `viaPointer` (request 2). Without this line the call is a `!` and the bound a LOWER
+# BOUND that names it.
+calls main *deepPath
