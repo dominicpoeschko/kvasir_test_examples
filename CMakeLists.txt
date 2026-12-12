@@ -387,6 +387,8 @@ add_example(05_pwm_fade)
 add_example(06_adc)
 add_example(07_uart_echo)
 add_example(08_i2c_scan)
+# the RP2350's own pull-ups on SDA / SCL
+add_example(233_i2c_internal_pullup RP2350_ONLY)
 add_example(09_spi_loopback)
 add_example(10_timer_clock)
 add_example(11_watchdog)
