@@ -915,6 +915,8 @@ add_example(184_pio_qspi)
 # the audio pair defender_display uses (chip_rp_common pio/ClockOut.hpp, pio/I2sOut.hpp): the master clock and the I2S
 # master measured by PIO edge counters, the stream and a slave following it sampled by a PIO on the other block
 add_example(185_pio_audio)
+# a tone out of an ES8311 codec, muted and unmuted (MCLK on GPIO13: a GPOUT pin on the RP2350 only)
+add_example(234_i2s_codec_es8311 RP2350_ONLY)
 # every RP clock-init wait bounded: a PLL that does not lock or a crystal that does not start makes the init give up,
 # Clocks::initResult() says where; at boot that is Panic::Cause::clockInit and a reboot (chip_rp_common
 # clock_config.hpp)

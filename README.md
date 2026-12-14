@@ -28,6 +28,7 @@ the log shows.
 | 07 | [uart_echo](examples/07_uart_echo) | `Kvasir::UART::UartBehavior`: ISR receive queue, DMA transmit | USB-serial on TX/RX |
 | 08 | [i2c_scan](examples/08_i2c_scan) | `Kvasir::I2C::I2CBehaviorQueued`: requests, callbacks, `turn()` | any I2C device |
 | 233 | [i2c_internal_pullup](examples/233_i2c_internal_pullup) | the RP2350's internal pull-ups on SDA / SCL: `PUE` after the driver's pin setup, and again after a bus recovery | - (any I2C device) |
+| 234 | [i2s_codec_es8311](examples/234_i2s_codec_es8311) | a tone out of an ES8311 codec: MCLK from `Clocks::Output`, registers over I2C, samples from a PIO machine and DMA; volume and mute | ES8311 codec |
 | 09 | [spi_loopback](examples/09_spi_loopback) | `Kvasir::SPI::SPIQueued`: a raw full-duplex request | jumper MOSI to MISO |
 | 10 | [timer_clock](examples/10_timer_clock) | `TimerClockBase` (TIMER0) next to SysTick, `std::chrono` on a microcontroller | none |
 | 11 | [watchdog](examples/11_watchdog) | `Kvasir::Watchdog`: feed, stall, reset cause | none |
