@@ -149,7 +149,7 @@ int main() {
     auto const cause    = Kvasir::PM::resetCause();
     auto const previous = Kvasir::Boot::takePrevious();
     Kvasir::Boot::logBoot(cause, previous);
-    (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+    (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
 
     // main's block, in main's own frame: the deepest thing the stack holds
     std::array<std::uint32_t, heldWords> block;

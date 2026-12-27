@@ -64,7 +64,7 @@ static_assert(Trng::wordsPerFill == 6,
               "the log line lists six words per fill");
 
 // A fill's width in bits, from the word type fill() returns rather than a literal 32.
-using FillWord             = decltype(Trng::fill())::value_type;
+using FillWord             = decltype(Trng::fill())::value_type::value_type;
 constexpr auto bitsPerWord = std::numeric_limits<FillWord>::digits;
 }   // namespace
 
@@ -90,14 +90,20 @@ int main() {
             auto const fill = Trng::fill();
             auto const fillTime
               = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - t0);
-            UC_LOG_I("one fill in {}: {:#010x} {:#010x} {:#010x} {:#010x} {:#010x} {:#010x}",
-                     fillTime,
-                     fill[0],
-                     fill[1],
-                     fill[2],
-                     fill[3],
-                     fill[4],
-                     fill[5]);
+            if(fill) {
+                auto const& words = *fill;
+                UC_LOG_I("one fill in {}: {:#010x} {:#010x} {:#010x} {:#010x} {:#010x} {:#010x}",
+                         fillTime,
+                         words[0],
+                         words[1],
+                         words[2],
+                         words[3],
+                         words[4],
+                         words[5]);
+            } else {
+                // a generator that gives nothing: the next round tries again
+                UC_LOG_W("no fill in {}: {}", fillTime, fill.error());
+            }
 
             // The distribution over the bins. Raw samples are not uniform enough for a
             // cryptographic use without conditioning, but the bins should be within a few

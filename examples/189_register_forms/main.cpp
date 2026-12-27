@@ -255,7 +255,8 @@ RaceRun race(unsigned phase) {
                                         toggles);
     for(unsigned volatile d = 0; d < phase; d = d + 1) {}   // a different start phase per run
     std::uint32_t restarts = 0;
-    while(!Dma::ready<togglerCh>()) {
+    // BUSY, not ready(): a bus error ends the transfer too, and such a channel is never ready
+    while(Dma::channelState<togglerCh>().busy) {
         if constexpr(Alias) {
             apply(Reg::atomic(Reg::set(Sm0::smRestart)));   // one store to CTRL + 0x2000
         } else {
@@ -263,6 +264,9 @@ RaceRun race(unsigned phase) {
             apply(Reg::set(Sm0::smRestart));
         }
         ++restarts;
+    }
+    if(Dma::busError<togglerCh>()) {
+        static_cast<void>(Dma::abort<togglerCh>());   // the next run starts again
     }
     bool const after = get<0>(apply(read(sm2Enable)));
     return {after == before, restarts};

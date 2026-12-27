@@ -207,7 +207,7 @@ int main() {
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     // a printer that heard the announced reset reconnects after it (80_panic_reboot's rule)
-    (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+    (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
 
     auto const previous = tourBoot ? static_cast<Step>(tour.step) : Step::start;
     Step       next     = Step::done;

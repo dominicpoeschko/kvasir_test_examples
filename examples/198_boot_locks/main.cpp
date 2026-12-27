@@ -3,7 +3,7 @@
 // BOOTLOCKS|DONE|ok=..|fail=..
 //
 // What it shows
-//   - Kvasir::Bootrom::BootLockGuard<BootLock::x> (chip/rp_common/BootInfo.hpp): claims BOOTRAM BOOTLOCKn for its
+//   - Kvasir::Bootrom::BootLockGuard<BootLock::x> (chip/rp_common/BootLock.hpp): claims BOOTRAM BOOTLOCKn for its
 //     scope, held() says whether it got it, a nested guard of the same lock does not; bootLockCheckingOn().
 //   - With lock checking turned on (lock 7 claimed, as a pico-sdk boot stage leaves it): a raw ROM call
 //     (RomFunctions::getPartitionTableInfo / otpAccess) answers BOOTROM_ERROR_LOCK_REQUIRED (-19), the Bootrom::
@@ -21,6 +21,7 @@
 #include <chip/PicobinReader.hpp>
 #include <chip/PicobinRules.hpp>
 #include <chip/rp_common/BootInfo.hpp>
+#include <chip/rp_common/BootLock.hpp>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -98,11 +99,12 @@ std::span<std::byte const> flash() {
 /// Walker fed one read at a time, each copied out of flash as a client would receive it.
 Pb::Walker walkInReads(std::uint32_t& reads) {
     Pb::Walker                              walker{HW::Board::flashBytes};
+    Pb::Sha256                              sha{};   // the walk's engine, the same for every feed
     std::array<std::byte, Pb::maxReadBytes> piece{};
     while(auto const read = walker.want()) {
         auto const [at, length] = *read;
         std::memcpy(piece.data(), flash().data() + at, length);
-        walker.feed(std::span{piece}.first(length));
+        walker.feed(std::span{piece}.first(length), sha);
         ++reads;
     }
     return walker;
@@ -143,7 +145,7 @@ int main() {
 
     // ---- with checking on, as a pico-sdk boot stage leaves it
     // A printer reads the whole image right after it arms; a flash operation then can wedge the QMI (107's note).
-    if(Kvasir::AnnouncedReset::waitForPrinter(3'000'000)) {
+    if(Kvasir::AnnouncedReset::waitForPrinter(3s)) {
         auto const until = Clock::now() + 500ms;
         while(Clock::now() < until) {}
     }

@@ -22,7 +22,8 @@ every other `net_*` example starts from.
   node is a static inside `main` because global constructors run before the Startup list
   has the TRNG out of reset.
 - **`HW::startNode(node)`**: what every net example does once the node exists - bring the
-  link up (on a radio board, join the configured network).
+  link up (on a radio board, join the network stored on the board: the top-level README,
+  "The radio's network").
 - **`Kvasir::Net::ServiceGroup`**: the one list a main loop pumps. `group.poll()` runs the
   driver, the stack and the host services and hands back a `Tick {now, ready,
   link_changed}`; members are pumped in order once the link is ready, or always if they

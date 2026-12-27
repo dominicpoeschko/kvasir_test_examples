@@ -55,8 +55,8 @@ struct EthPioSpiConfig {
     using Mosi                        = Pin::eth_mosi;
     using Miso                        = Pin::eth_miso;
     // measured on this board by 208_w5500_pio_spi_probe: MISO changes 14..18 ns after the falling edge
-    static constexpr std::uint32_t misoRoundTripMinNs = 14;
-    static constexpr std::uint32_t misoRoundTripMaxNs = 18;
+    static constexpr std::chrono::nanoseconds misoRoundTripMin{14};
+    static constexpr std::chrono::nanoseconds misoRoundTripMax{18};
 };
 }   // namespace HW
 

@@ -20,9 +20,10 @@
 //     there; the cell just written is read back and its CRC compared with the software's (Kvasir::Crc::Crc32) -
 //     the same, so 107_flash_cells, which keeps the software, reads these cells and this one reads 107's
 //
-// Where: the store is Region<FlashBytes - 2 sectors, 2>, the raw record the 5th sector from the end (the 4th and 3rd
-// are i2c_testing's boot record, which a board switching firmware keeps) - far from any image these examples produce
-// (the region's outsideImage() checks it at run time).
+// Where: the store is Region<FlashBytes - 2 sectors, 2>, the raw record the 11th sector from the end - clear of what a
+// board keeps when its firmware changes: i2c_testing's boot record (the 4th and 3rd) and, on a 2 MiB flash, the radio's
+// networks (the 5th and 4th, common/WifiNetwork.hpp) - and far from any image these examples produce (the region's
+// outsideImage() checks it at run time).
 #include "AssertMessage.hpp"
 #include "Board.hpp"
 #include "Periodic.hpp"
@@ -34,6 +35,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <kvasir/Net/drivers/Cyw43/Cyw43StoredNetworks.hpp>
 #include <kvasir/Runtime/CellStore.hpp>
 #include <kvasir/StartUp/StartUp.hpp>
 #include <memory>
@@ -142,10 +144,15 @@ CellCrc cellCrcOf(Kvasir::Flash::Written const& w) {
     return c;
 }
 
-// The raw record: the 5th sector from the end (clear of i2c_testing's boot record in the 4th and 3rd), the value and
-// a CRC-16 of it.
-constexpr std::uint32_t rawAddress
-  = Kvasir::Flash::xipBase + flashEnd - 5 * Kvasir::Flash::sectorSize;
+// The raw record, the value and a CRC-16 of it: the 11th sector from the end, clear of what the board keeps (above).
+constexpr std::uint32_t rawOffset  = flashEnd - 11 * Kvasir::Flash::sectorSize;
+constexpr std::uint32_t rawAddress = Kvasir::Flash::xipBase + rawOffset;
+
+using Kvasir::CYW43::StoredNetworks;
+static_assert(rawOffset + Kvasir::Flash::sectorSize <= StoredNetworks::flashOffset
+                || rawOffset >= StoredNetworks::flashOffset
+                                  + (StoredNetworks::flashSectors * Kvasir::Flash::sectorSize),
+              "eraseAndWrite would erase the networks a radio board joins");
 
 struct Record {
     Settings      v{};

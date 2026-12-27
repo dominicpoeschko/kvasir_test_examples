@@ -7,11 +7,16 @@
 //   - a service: a class with `service(Tick const&)` that owns a UdpPort. The port opens
 //     itself (and re-opens after a link loss) and hands every waiting Datagram to the
 //     handler; the service never sees a socket table or a bind
-//   - the zero-copy reply: a datagram goes back out in the packet it arrived in
-//   - send_to(endpoint, bytes) with a SendResult that says why a send did not happen; what
-//     is counted as echoed is what the stack accepted, the rest is counted as refused. The
-//     broadcast endpoint is a constexpr value, the beacon text a Kvasir::Net::TextWriter, which
-//     clamps instead of overrunning
+//   - an answer that waits for room: UdpPort::answer hands a datagram over only while the
+//     driver's staging ring takes the echo, the others wait in the socket for the next pass,
+//     for a second at most. How long a burst may be: README.md
+//   - the zero-copy reply: a datagram goes back out in the packet it arrived in, from the
+//     address it was sent to (one sent to a group: from the board's own)
+//   - sendTo(endpoint, bytes) with a SendResult that says why a send did not happen; what
+//     is counted as echoed is what the stack accepted, what it did not is counted as refused.
+//     A datagram answer() gave up after its second never comes here: the stack counts it
+//     (udp_send_refused). The broadcast endpoint is a constexpr value, the beacon text a
+//     Kvasir::Net::TextWriter, which clamps instead of overrunning
 //   - multicast membership: eth.joinMulticast(group) and eth.leaveMulticast(group), for an
 //     IPv4 and an IPv6 group, alternating every 30 s. A join sends the IGMPv2 / MLDv1 Report,
 //     a leave the IGMPv2 Leave Group (to 224.0.0.2) or MLDv1 Done (to ff02::2); while joined, a
@@ -22,6 +27,7 @@
 //     Startup list); HW::startNode and HW::LinkWatcher for the bring-up and the log
 //
 //   nc -u kvasir-example.local 9000                # type, and it comes back
+//   22 datagrams at once and how many come back: README.md, "Expected"
 //   nc -u -l 4444                                  # the beacons (from any host on the subnet)
 //   socat - UDP4-DATAGRAM:239.255.0.27:9000        # echoed while the board is in the group
 #include "Net.hpp"
@@ -80,13 +86,14 @@ public:
 
     template<typename TickT>
     void service(TickT const&) {
-        port_.service([&](auto& d) {
+        port_.answer([&](auto& d) {
             // The owning path: `pkt` is the packet the datagram came in; the stripped
             // headers are the reply's headroom, so no copy happens anywhere. The size is
             // read before the packet is given away.
-            auto const size   = static_cast<std::uint32_t>(d.data.size());
-            auto const result = d.pkt ? port_->sendTo(d.from, std::move(d.pkt))
-                                      : port_->sendTo(d.from, std::span<std::byte const>{d.data});
+            auto const size = static_cast<std::uint32_t>(d.data.size());
+            // reply, not sendTo(d.from): from the address the datagram was sent to, if it is ours.
+            auto const result = d.pkt ? port_->reply(d, std::move(d.pkt))
+                                      : port_->reply(d, std::span<std::byte const>{d.data});
             // Echoed means the stack took it; a refused send is a datagram received and
             // not answered, and is counted as such.
             if(Kvasir::Net::ok(result)) {

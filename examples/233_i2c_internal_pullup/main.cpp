@@ -1,10 +1,8 @@
 // 233_i2c_internal_pullup: the RP2350's internal pull-ups on SDA and SCL, for a bus that has none of its own.
 //
 // What it shows
-//   - the I2C driver configures its two pins without a pull; the pad's PUE bit switches the internal one on
-//     (RP2350 datasheet 12.2.1.3: "pull-up enabled")
-//   - where to set it: in initStepPeripheryConfig, the Startup step after the one the driver sets its pins up in
-//   - and once a loop turn after I2c::turn(): the driver's bus recovery sets the pins up again, without the pull
+//   - `internalPullUps = true` in the I2C driver's config: the driver sets the pins up with the pads' pull-ups on and
+//     keeps them through a bus recovery
 //
 // The internal pull-ups are weak (32..86 kOhm at 3.3 V, RP2350 datasheet, Digital IO characteristics): good for short
 // wires on the bench at a low rate, no replacement for real ones.
@@ -19,18 +17,15 @@
 using namespace std::chrono_literals;
 
 using Clock = HW::SystickClock;
-using I2c   = HW::I2cBus<Clock, 100'000>;   // slow: a weak pull-up makes slow edges
 
 namespace {
-template<typename Pin>
-using Pad = Kvasir::Peripheral::PADS_BANK0::Registers<>::GPIO<Kvasir::Io::pinNumber(Pin{})>::PAD;
-
-constexpr auto enablePullUps = list(set(Pad<HW::Pin::sda>::pue), set(Pad<HW::Pin::scl>::pue));
-
-struct I2cPullUps {
-    static constexpr auto initStepPeripheryConfig = enablePullUps;
+// The board's I2C header at 100 kHz (slow: a weak pull-up makes slow edges), with the internal pull-ups on.
+struct I2cConfig : HW::I2cConfig<100'000> {
+    static constexpr bool internalPullUps = true;
 };
 }   // namespace
+
+using I2c = Kvasir::I2C::I2CBehaviorQueued<I2cConfig, Clock, 4, 16>;
 
 using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
                                          Clock,
@@ -39,8 +34,7 @@ using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
                                          FaultHandler,
                                          StackProtector,
                                          HW::LedPinConfig,
-                                         I2c,
-                                         I2cPullUps>;
+                                         I2c>;
 
 int main() {
     HW::logBoardBanner();
@@ -56,7 +50,6 @@ int main() {
 
     while(true) {
         I2c::turn();
-        apply(enablePullUps);   // a recovery in turn() has switched them off
 
         bool const wasScanning = !scan.done();
         scan.turn();

@@ -81,10 +81,10 @@ CellEeprom part, which adds two checks).
 
 ```
 B=test_examples/build
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B 15_flash_eeprom_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B 15_flash_eeprom_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B 15_flash_eeprom_sanitize      # optional: a count to continue
 python3 Kvasir_SDK/tools/kvasir_bench.py printer stop $B 15_flash_eeprom_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B 107_flash_cells_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B 107_flash_cells_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B 107_flash_cells_sanitize
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 360 $B 107_flash_cells_sanitize 'CELLS\|DONE'
 ```

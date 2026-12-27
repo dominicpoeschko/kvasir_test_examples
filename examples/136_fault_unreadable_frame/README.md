@@ -50,15 +50,18 @@ boot: ... reset cause: watchdog_timer
 the run before this one ended in a fault on core 0 (1 since the last report, this is the first): CFSR 0x00011000 HFSR 0x00000000 MMFAR ... flags 0x8036
   PC=0x00000000 LR=0x00000000 SP=0x00000000 xPSR=0x00000000 EXC_RETURN=0xfffffffd CONTROL=0x0 R0=0x0 R1=0x0 R2=0x0 R3=0x0 R12=0x0
   R4=0x0 ... MSP=0x20079160 PSP=0x30000000 MSPLIM=0x20000010 PSPLIM=0x00000000 SFSR=0x0 SFAR=...
+  type(usageFault) forced(false) info(undefinedInstruction) address(none)
 BADFRAME|CHECK|0|udf with PSP at 0x30000020|ok|pc=0x00000000|r0=0x00000000|exc_return=0xfffffffd
 BADFRAME|STEP|1|udf on MSP (control)
 COREFAULT type(UsageFault) forced(false) info(UndefinedInstruction) flags(0x00000001) address(none) registers: PC=0x10001570 R0=0x13600000 R1=0x13601111 R2=0x13602222 R3=0x13603333 ...
 the run before this one ended in a fault on core 0 (...): CFSR 0x00010000 ... flags 0x8037
   PC=0x10001570 LR=0x10001051 SP=0x20079160 xPSR=0x69000000 EXC_RETURN=0xfffffff9 ... R0=0x13600000 ...
+  type(usageFault) forced(false) info(undefinedInstruction) address(none)
 BADFRAME|CHECK|1|udf on MSP (control)|ok|pc=0x10001570|r0=0x13600000|exc_return=0xfffffff9
 BADFRAME|STEP|2|stack overflow (STKOF)
 the run before this one ended in a fault on core 0 (...): CFSR 0x00100000 ... flags 0x8036
   PC=0x00000000 LR=0x00000000 SP=0x00000000 ... EXC_RETURN=0xfffffff9 ...
+  type(usageFault) forced(false) info(stackOverflow) address(none)
 BADFRAME|CHECK|2|stack overflow (STKOF)|ok|pc=0x00000000|r0=0x00000000|exc_return=0xfffffff9
 BADFRAME|SKIP|3|udf on core 1's stack (control)|not on this core
 BADFRAME|DONE|ok=3|failed=0|skipped=1
@@ -66,6 +69,8 @@ BADFRAME|DONE|ok=3|failed=0|skipped=1
 
 CFSR 0x00011000 is STKERR (bit 12, the failed stacking) plus UNDEFINSTR (bit 16, the `udf`); 0x00100000 is STKOF
 (bit 20). `flags` bit 0 (`frameValid`) is clear on the two steps without a frame, bits 15:12 = 8 (Armv8-M).
+The boot report's `type(...)` line says it in words - the only words for a step without a frame, which has no COREFAULT
+line. It is newer than this run and written here from the CFSR shown; the M0+ has none.
 
 Pico (RP2040), `136_fault_unreadable_frame_sanitize` (no fault status registers: CFSR/HFSR read 0, every fault is
 the HardFault):

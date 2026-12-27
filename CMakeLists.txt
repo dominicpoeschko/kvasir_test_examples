@@ -29,7 +29,7 @@ include("${KVASIR_ROOT}/cmake/kvasir_locate.cmake")
 # (kvasir/Net/drivers/Cyw43). pico: a Raspberry Pi Pico (RP2040) on the same c001 breakout with the W5500. pico_w: a
 # Raspberry Pi Pico W (RP2040), the radio as the link. common/kvasir_config.hpp includes the board header
 # EXAMPLES_BOARD_HEADER names, common/Board.hpp its pin table; every example builds for each, except that the RP2040
-# boards skip the examples whose block the RP2040 does not have (RP2350_ONLY below) and the three wifi_* examples exist
+# boards skip the examples whose block the RP2040 does not have (RP2350_ONLY below) and the four wifi_* examples exist
 # for the two radio boards alone.
 #
 # The RP2040 boards build against the chip_rp2040 package, a sibling checkout next to the SDK: CHIP_ROOT has to be known
@@ -54,7 +54,7 @@ set(EXAMPLES_BOARD_WIFI OFF)
 # holds the board's constants (HW::Board::Wifi, FlashBytes, ...); the chip (Kvasir::Chip::part) comes from the chip
 # package, which the board picks here: CHIP_ROOT, and on the RP2350 the part (KVASIR_RP2350_MPU, FORCEd so a tree that
 # switches its board switches the part too). The CMake variables above stay for what only the configure can decide:
-# which examples are in the tree (RP2350_ONLY, RP2350B_ONLY, the wifi_* three).
+# which examples are in the tree (RP2350_ONLY, RP2350B_ONLY, the wifi_* four).
 if(EXAMPLES_BOARD STREQUAL "feather_rp2350")
     set(EXAMPLES_BOARD_HEADER "boards/FeatherRp2350.hpp")
     set(KVASIR_RP2350_MPU
@@ -139,18 +139,6 @@ enable_testing()
 
 message(STATUS "test_examples: board ${EXAMPLES_BOARD}, chip package ${CHIP_ROOT}")
 
-# The network the radio boards join. Cache variables, never a header: -DWIFI_SSID=... -DWIFI_PASSPHRASE=... at configure
-# time; the examples hand them to the driver at run time (eth.connect()). Empty means "do not join" (the wifi_scan and
-# wifi_access_point examples need no network of their own). Defined on every board, empty where they mean nothing, so
-# common/Net.hpp can read them without asking which board this is.
-set(WIFI_SSID
-    ""
-    CACHE STRING "The network the pico2_w / pico_w examples join (empty: none)")
-set(WIFI_PASSPHRASE
-    ""
-    CACHE STRING "Its passphrase (empty: an open network)")
-list(APPEND EXAMPLES_BOARD_DEFINE "WIFI_SSID=\"${WIFI_SSID}\"" "WIFI_PASSPHRASE=\"${WIFI_PASSPHRASE}\"")
-
 # ---- the drawing library and the OLED driver ---------------------------------------------------------------------
 #
 # gfx (the drawing library) is its own repository, resolved as a sibling checkout (GFX_ROOT); it brings mcufont's
@@ -221,8 +209,9 @@ FetchContent_MakeAvailable(mp-units)
 #
 # add_example(<name> [GFX] [RAM_ONLY] [RP2350_ONLY] [RP2040_ONLY] [LIBRARIES ...] [CORE1_STACK_SIZE <size>]
 # [MIN_STACK_SIZE <size>] [SOURCE <example>] [CORE1_STACK_PLACEMENT ram|scratch] [SCRATCH_BANKS] [IMAGE_CRC] [HOT_FUNCS
-# off|flash|ram] [JLINK_PROBE <nickname or serial>] [JLINK_IP <address>] [STACK_BOUND_NOTES <file>] [STACK_BOUND_CHECK]
-# [STACK_BOUND_EXACT] [DEVICE_TEST | DEVICE_DONE <TAG> [DEVICE_PASS <regex>]] [CONSTEXPR_STEPS <steps>])
+# off|flash|ram] [WARM_FUNCS off|ram] [JLINK_PROBE <nickname or serial>] [JLINK_IP <address>] [KVASIR_DEBUG_PROBE
+# <where>] [STACK_BOUND_NOTES <file>] [STACK_BOUND_CHECK] [STACK_BOUND_EXACT] [DEVICE_TEST | DEVICE_DONE <TAG>
+# [DEVICE_PASS <regex>]] [CONSTEXPR_STEPS <steps>])
 #
 # CONSTEXPR_STEPS: the compile-time evaluation budget of the example's static_asserts (the SDK's
 # kvasir_constexpr_budget: clang steps, default 1 048 576; gcc gets its share) - a simulation proven at compile time
@@ -235,7 +224,7 @@ FetchContent_MakeAvailable(mp-units)
 # SOURCE builds examples/<example>/main.cpp under another name (a variant of an example). CORE1_STACK_PLACEMENT and
 # SCRATCH_BANKS go to kvasir_executable_variants as they are: core 1's stack and KVASIR_COREn_* objects in the chip's
 # per-core scratch banks (RP2040 SRAM4/5). HOT_FUNCS goes there as it is too: where the image's [[KVASIR_HOT_FUNC]]
-# functions run (210).
+# functions run, and WARM_FUNCS where the small ones they call do (210).
 #
 # PIO programs need nothing here: an example writes its program with the compiler's PIO assembler (chip_rp_common
 # pio/Asm.hpp; 22_pio_blink/BlinkProgram.hpp is one).
@@ -257,7 +246,7 @@ function(add_example name)
         1
         ARG
         "GFX;NO_DEVICES;RAM_ONLY;RP2350_ONLY;RP2040_ONLY;RP2350B_ONLY;SCRATCH_BANKS;IMAGE_CRC;COVERAGE;STACK_BOUND_CHECK;STACK_BOUND_EXACT;DEVICE_TEST"
-        "CORE1_STACK_SIZE;MIN_STACK_SIZE;SOURCE;CORE1_STACK_PLACEMENT;HEAP_SIZE;HOT_FUNCS;JLINK_PROBE;JLINK_IP;LOG_REFLECTED_STRUCTS;STACK_BOUND_NOTES;DEVICE_DONE;DEVICE_PASS;CONSTEXPR_STEPS"
+        "CORE1_STACK_SIZE;MIN_STACK_SIZE;SOURCE;CORE1_STACK_PLACEMENT;HEAP_SIZE;HOT_FUNCS;WARM_FUNCS;JLINK_PROBE;JLINK_IP;KVASIR_DEBUG_PROBE;LOG_REFLECTED_STRUCTS;STACK_BOUND_NOTES;DEVICE_DONE;DEVICE_PASS;CONSTEXPR_STEPS"
         "LIBRARIES;VARIANTS;EXTRA_SOURCES")
     if(ARG_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "add_example(${name}): unknown argument ${ARG_UNPARSED_ARGUMENTS}")
@@ -278,13 +267,13 @@ function(add_example name)
             PARENT_SCOPE)
         return()
     endif()
-    # every image keyword, the example's own J-Link (JLINK_PROBE / JLINK_IP over the tree's cache variables) too,
-    # forwarded as given (cmake/kvasir_variants.cmake)
+    # every image keyword, the example's own debug probe (JLINK_PROBE / JLINK_IP / KVASIR_DEBUG_PROBE over the tree's
+    # cache variables) too, forwarded as given (cmake/kvasir_variants.cmake)
     kvasir_forward_arguments(
         _extra
         ARG
         "RAM_ONLY;SCRATCH_BANKS;IMAGE_CRC;COVERAGE;STACK_BOUND_CHECK;STACK_BOUND_EXACT"
-        "CORE1_STACK_SIZE;MIN_STACK_SIZE;CORE1_STACK_PLACEMENT;HEAP_SIZE;HOT_FUNCS;JLINK_PROBE;JLINK_IP;LOG_REFLECTED_STRUCTS;STACK_BOUND_NOTES"
+        "CORE1_STACK_SIZE;MIN_STACK_SIZE;CORE1_STACK_PLACEMENT;HEAP_SIZE;HOT_FUNCS;WARM_FUNCS;JLINK_PROBE;JLINK_IP;KVASIR_DEBUG_PROBE;LOG_REFLECTED_STRUCTS;STACK_BOUND_NOTES"
         "VARIANTS")
     if(NOT ARG_SOURCE)
         set(ARG_SOURCE ${name})
@@ -443,9 +432,23 @@ add_example(31_net_tcp_client MIN_STACK_SIZE 24k)
 # The same stack over a WCH CH390 (kvasir/Net/drivers/Ch390) on the board's SPI header instead of the board's own link:
 # builds on every board, runs where the module is plugged in.
 add_example(220_ch390_net_hello MIN_STACK_SIZE 24k)
+# The CH390 alone on the PIO SPI master at 50 MHz (three machine cycles a bit at 150 MHz): register and memory accesses
+# checked, polled and by DMA. Builds on every RP2350 board, runs where the module is plugged in.
+add_example(235_ch390_pio_spi RP2350_ONLY)
 # The same stack on a 10BASE-T1S segment through a Microchip LAN8650/1 (kvasir/Net/drivers/Tc6) on GP2..GP7 (SPI0):
 # builds on every board, runs where the module is wired that way.
 add_example(224_t1s_net_hello MIN_STACK_SIZE 24k)
+add_example(227_net_loss_recovery MIN_STACK_SIZE 24k)
+# A planned restart keeps the W5500's link (W5500Raw::startWarm after a planned BootGuard verdict).
+add_example(228_net_warm_restart MIN_STACK_SIZE 24k)
+# Other hosts' names from the board: `.local` ones by the mDNS querier (ServiceSizing::mdnsQueries), the rest by DNS.
+add_example(236_net_mdns_lookup MIN_STACK_SIZE 24k)
+# 220's CH390 under more traffic than its bus carries: pause frames for what arrives, a reserve of the transmit staging
+# ring (ServiceSizing::txStagingReserve) for what leaves. Builds on every board, runs where the module is plugged in.
+add_example(237_ch390_backpressure MIN_STACK_SIZE 24k)
+# Twelve TCP connections on one slab of buffers (TcpSizing::arenaBlocks): what is promised, lent and kept back, a port
+# of PortClass::service beside connections nobody reads, and uploads that take turns in the link's receive ring.
+add_example(243_net_shared_arena MIN_STACK_SIZE 24k)
 
 # ---- the pico-examples gap plan (doc/pico-examples-gap-analysis.md, section 5) ----
 #
@@ -472,6 +475,7 @@ add_example(53_i2c_gps)
 add_example(54_spi_bme280)
 add_example(55_spi_max7219)
 add_example(56_spi_flash)
+add_example(240_sd_card)
 add_example(79_spi_display_pack)
 add_example(80_panic_reboot)
 add_example(81_panic_halt)
@@ -479,6 +483,8 @@ add_example(82_main_loop_hooks DEVICE_DONE HOOKS DEVICE_PASS "order_errors=0")
 add_example(83_shared_irq DEVICE_DONE SHIRQ)
 # a multicore build, as 14_multicore: core 1 increments the shared counter
 add_example(84_critical_section CORE1_STACK_SIZE 8k DEVICE_DONE CRIT)
+# a multicore build: core 1 reads what core 0 publishes (Atomic::Seqlock), on one time base (Multicore::ClockSync)
+add_example(239_two_core_snapshot CORE1_STACK_SIZE 8k DEVICE_DONE SNAPSHOT)
 add_example(85_register_semantics DEVICE_DONE REGS)
 add_example(86_stack_canary DEVICE_DONE CANARY)
 # the float and the fixed-point PID's closed loops at compile time: ~2 M clang steps
@@ -606,6 +612,36 @@ foreach(_variant debug release release_log sanitize)
         target_compile_definitions(219_aglio_usb_${_variant} PRIVATE AGLIO_USE_MP_UNITS)
     endif()
 endforeach()
+# the Kvasir probe (kvasir_probe) as the printer's link: numbered log lines a host check follows across a flash, a
+# killed printer and the probe on TCP and USB (examples/229_probe_line_numbers/host)
+add_example(229_probe_line_numbers)
+# a profile taken from outside (the probe samples DWT_PCSR): an image that spends known shares of its time in two named
+# functions and measures them itself (examples/230_probe_profile/host/check_profile.py holds the profile against them);
+# a word that goes up every 5 s for a wait done by the probe (host/check_wait.py)
+add_example(230_probe_profile)
+# undefined behaviour met in the sanitize variant: reported, counted (kvasir_bench.py ub), and the program goes on
+add_example(244_sanitizer_report)
+# a DMA bus error, on purpose: a plain copy and a UART frame from addresses the DMA cannot read (DmaBase::busError,
+# busErrors, UartBehavior's `failed`), and the next transfer on the channel
+add_example(245_dma_bus_error)
+# two DMA copies out of the flash go on over erases and flash commands: Flash::XipDisabler pauses their channels.
+# EXAMPLES_DMA_FLASH_UNPAUSED: some commands without the pause, to see the wrong words (RP2350)
+option(EXAMPLES_DMA_FLASH_UNPAUSED "246_dma_flash_pause also shows flash commands without the pause" OFF)
+add_example(246_dma_flash_pause)
+if(EXAMPLES_DMA_FLASH_UNPAUSED)
+    foreach(_v debug release release_log sanitize)
+        target_compile_definitions(246_dma_flash_pause_${_v} PRIVATE EXAMPLES_DMA_FLASH_UNPAUSED=1)
+    endforeach()
+endif()
+# SimpleBulk with a session protocol of its own: vendor open/alive/close requests, newSession() at each open, halt()
+# when the host went quiet (examples/231_usb_bulk_sessions/host, built in tests/ as usb_sessions_host with libusb)
+add_example(231_usb_bulk_sessions)
+# text on a USB serial port plus the reset interface picotool looks for: the next image is loaded over the cable, no
+# button and no debug probe
+add_example(238_usb_dev_loop)
+# this board as a debug probe for a second RP2350: PioSwd (the Phy) + Kvasir::Swd + Rp2350::FlashWriter write, read back
+# and time one sector of the other chip's flash (its SWCLK/SWDIO on GP0/GP1)
+add_example(232_swd_flash_writer)
 # a UART that starts detached (pins floating, receive masked) for an unpowered peer, attached and detached at run time
 add_example(117_uart_detach)
 # a callback slot an interrupt calls, replaced from thread code: plain assignment tears, StaticFunction::publish does
@@ -622,24 +658,59 @@ foreach(variant debug release release_log sanitize coverage)
         target_compile_definitions(120_i2c_direct_ops_lean_${variant} PRIVATE I2C_DIRECT_OPS_LEAN=1)
     endif()
 endforeach()
-# a J-Link of the example's own: its flash and log targets use EXAMPLES_OWN_JLINK_PROBE / _IP, not the tree's
-# JLINK_PROBE / JLINK_IP (a desk with one probe per board). The default is the tree's own probe, so the example flashes
-# wherever the rest does.
-set(EXAMPLES_OWN_JLINK_PROBE
-    "${JLINK_PROBE}"
+# a debug probe of the example's own: its flash and log targets use EXAMPLES_OWN_JLINK / EXAMPLES_OWN_JLINK_IP - or a
+# Kvasir probe, EXAMPLES_OWN_DEBUG_PROBE - not the tree's JLINK_PROBE / JLINK_IP / KVASIR_DEBUG_PROBE (a desk with one
+# probe per board). All three empty, the default: the tree's probe as it is NOW, named for the image all the same (the
+# keyword is what the example shows), so the example flashes wherever the rest does.
+#
+# No copy of JLINK_PROBE as a default: a cache entry's default is taken once, at the tree's first configure. The J-Link
+# variable was such a copy (EXAMPLES_OWN_JLINK_PROBE, hence the new name: an old tree's frozen value is not read), and a
+# tree whose JLINK_PROBE had changed since - or that went onto a Kvasir probe - kept this one example on the J-Link of
+# its first day while every other image followed the tree.
+set(EXAMPLES_OWN_JLINK
+    ""
     CACHE STRING "121_own_probe: the J-Link its flash and log targets use (nickname or serial number)")
 set(EXAMPLES_OWN_JLINK_IP
     ""
     CACHE STRING "121_own_probe: a network J-Link for it instead (empty: the USB probe above)")
-set(_own_probe JLINK_PROBE "${EXAMPLES_OWN_JLINK_PROBE}")
-if(EXAMPLES_OWN_JLINK_IP)
-    list(APPEND _own_probe JLINK_IP "${EXAMPLES_OWN_JLINK_IP}")
+set(EXAMPLES_OWN_DEBUG_PROBE
+    ""
+    CACHE
+        STRING
+        "121_own_probe: a Kvasir debug probe for it instead of a J-Link (usb, usb:<serial>, net, net:<name or serial>, host:<address>[:<port>])"
+)
+# Which probe the example names: its own Kvasir probe, else its own J-Link, else the tree's (Kvasir probe, else J-Link).
+set(_own_jlink_probe "")
+set(_own_jlink_ip "")
+set(_own_kvasir_probe "")
+if(EXAMPLES_OWN_DEBUG_PROBE)
+    set(_own_kvasir_probe "${EXAMPLES_OWN_DEBUG_PROBE}")
+elseif(EXAMPLES_OWN_JLINK OR EXAMPLES_OWN_JLINK_IP)
+    set(_own_jlink_probe "${EXAMPLES_OWN_JLINK}")
+    set(_own_jlink_ip "${EXAMPLES_OWN_JLINK_IP}")
+elseif(KVASIR_DEBUG_PROBE)
+    set(_own_kvasir_probe "${KVASIR_DEBUG_PROBE}")
+else()
+    set(_own_jlink_probe "${JLINK_PROBE}")
+    set(_own_jlink_ip "${JLINK_IP}")
+endif()
+set(_own_probe "")
+if(_own_kvasir_probe)
+    set(_own_probe KVASIR_DEBUG_PROBE "${_own_kvasir_probe}")
+else()
+    if(_own_jlink_probe)
+        list(APPEND _own_probe JLINK_PROBE "${_own_jlink_probe}")
+    endif()
+    if(_own_jlink_ip)
+        list(APPEND _own_probe JLINK_IP "${_own_jlink_ip}")
+    endif()
 endif()
 add_example(121_own_probe ${_own_probe})
-# What the SDK made of it, checked at configure time: every variant carries the example's J-Link, a neighbour none.
+# What the SDK made of it, checked at configure time: every variant carries the example's probe, a neighbour the tree's.
 foreach(_variant debug release release_log sanitize)
     get_target_property(_probe 121_own_probe_${_variant} KVASIR_JLINK_PROBE)
     get_target_property(_ip 121_own_probe_${_variant} KVASIR_JLINK_IP)
+    get_target_property(_kvasir 121_own_probe_${_variant} KVASIR_DEBUG_PROBE)
     # an unset property reads as <var>-NOTFOUND, which stands for "none" (a tree without JLINK_PROBE / JLINK_IP)
     if(NOT _probe)
         set(_probe "")
@@ -647,14 +718,27 @@ foreach(_variant debug release release_log sanitize)
     if(NOT _ip)
         set(_ip "")
     endif()
-    if(NOT _probe STREQUAL "${EXAMPLES_OWN_JLINK_PROBE}" OR NOT _ip STREQUAL "${EXAMPLES_OWN_JLINK_IP}")
-        message(FATAL_ERROR "121_own_probe_${_variant}: J-Link '${_probe}' / '${_ip}', "
-                            "wanted '${EXAMPLES_OWN_JLINK_PROBE}' / '${EXAMPLES_OWN_JLINK_IP}'")
+    if(NOT _kvasir)
+        set(_kvasir "")
+    endif()
+    if(NOT _probe STREQUAL "${_own_jlink_probe}"
+       OR NOT _ip STREQUAL "${_own_jlink_ip}"
+       OR NOT _kvasir STREQUAL "${_own_kvasir_probe}")
+        message(FATAL_ERROR "121_own_probe_${_variant}: J-Link '${_probe}' / '${_ip}', Kvasir probe '${_kvasir}', "
+                            "wanted '${_own_jlink_probe}' / '${_own_jlink_ip}', '${_own_kvasir_probe}'")
     endif()
 endforeach()
 get_target_property(_probe 01_blink_sanitize KVASIR_JLINK_PROBE)
 if(_probe)
     message(FATAL_ERROR "01_blink_sanitize has a J-Link of its own ('${_probe}'): it should use the tree's")
+endif()
+get_target_property(_kvasir 01_blink_sanitize KVASIR_DEBUG_PROBE)
+if(NOT _kvasir)
+    set(_kvasir "")
+endif()
+if(NOT _kvasir STREQUAL "${KVASIR_DEBUG_PROBE}")
+    message(FATAL_ERROR "01_blink_sanitize is on the Kvasir probe '${_kvasir}': it should be on the tree's "
+                        "('${KVASIR_DEBUG_PROBE}')")
 endif()
 # a log burst far over the RTT ring from the thread and an ISR, then a panic through a full ring: the counting backend
 # (LossPolicy::Counted in common/HWConfigCommon.hpp) drops whole records and says "N log records lost"
@@ -909,6 +993,11 @@ add_example(183_fault_backoff)
 # parts reset behind the engine's back on a simulated bus are configured again - written again, or brought up again when
 # their Init writes - and counted in bringUps()
 add_example(212_i2c_read_back DEVICE_DONE READBACK)
+# a sensor that answers and has nothing new any more (kvasir_devices, staleAfter of a cyclic read group): not valid past
+# the limit, said once, and brought up again until it measures
+add_example(241_stale_sensor DEVICE_DONE STALE)
+# a device object turned by the Startup list (Kvasir_SDK Startup::Turned), beside one that nobody turns
+add_example(242_turned_device DEVICE_DONE TURNED)
 # the QSPI panel transport (chip_rp_common pio/PioQspi.hpp) on a bare board: a PIO sampler on another block checks every
 # clock edge, a machine on the transport's block answers the register read
 add_example(184_pio_qspi)
@@ -1062,7 +1151,7 @@ add_example(225_announced_reset_feed DEVICE_DONE WDFEED)
 add_example(226_otp_sbpi_burn RP2350_ONLY DEVICE_DONE SBPI)
 # a [[KVASIR_HOT_FUNC]] function in an image built with HOT_FUNCS ram: copied to SRAM at boot, against its unmarked twin
 # in flash, cold (XIP cache evicted) and warm
-add_example(210_hot_funcs RP2350_ONLY HOT_FUNCS ram)
+add_example(210_hot_funcs RP2350_ONLY HOT_FUNCS ram WARM_FUNCS ram)
 kvasir_executable_variants(
     190_pio_set_wrap_outside
     SOURCES
@@ -1134,6 +1223,32 @@ if(EXAMPLES_BOARD_WIFI)
     add_example(73_wifi_blink MIN_STACK_SIZE 24k)
     add_example(74_wifi_scan MIN_STACK_SIZE 24k)
     add_example(75_wifi_access_point MIN_STACK_SIZE 24k)
+    add_example(76_wifi_roam MIN_STACK_SIZE 24k)
+
+    # flash_wifi_settings: the network the examples join, from a private file into the two flash sectors they read it
+    # from (common/WifiNetwork.hpp), through the probe the tree's images go through. The tree knows the file's path;
+    # what is in it goes past the build into the flash (scripts/flash_wifi_settings.py).
+    set(EXAMPLES_WIFI_CREDENTIALS
+        "$ENV{HOME}/.config/kvasir/wiznet_wifi.conf"
+        CACHE FILEPATH "The private file the target flash_wifi_settings stores on the board: mode 600, KEY=value lines")
+    set(_wifi_route)
+    if(KVASIR_DEBUG_PROBE)
+        get_target_property(_probe_tool uc_log_probe_tool HOST_EXECUTABLE_PATH)
+        set(_wifi_route --args-file ${CMAKE_CURRENT_BINARY_DIR}/debug_probe.args --probe-tool ${_probe_tool})
+    elseif(jlinkexe)
+        set(_wifi_route --args-file ${CMAKE_CURRENT_BINARY_DIR}/73_wifi_blink_release_log.printer_args --jlink
+                        ${jlinkexe} --reset-script ${CMAKE_CURRENT_BINARY_DIR}/reset.jlink)
+    endif()
+    if(_wifi_route)
+        add_custom_target(
+            flash_wifi_settings
+            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_LIST_DIR}/scripts/flash_wifi_settings.py --credentials
+                    ${EXAMPLES_WIFI_CREDENTIALS} --writer ${KVASIR_DEVICES_ROOT}/tools/cyw43_networks.py ${_wifi_route}
+            USES_TERMINAL VERBATIM)
+        if(KVASIR_DEBUG_PROBE)
+            add_dependencies(flash_wifi_settings uc_log_probe_tool)
+        endif()
+    endif()
 endif()
 
 # ---- the Pico 2 + W5500 alone (EXAMPLES_BOARD=pico2_w5500) ----

@@ -32,7 +32,7 @@ using Core1FaultHandler
 namespace {
 using Lockout = Kvasir::Multicore::Core1Lockout;
 
-// one sector, the 10th from the end: clear of 15/107 (2 and 1), 15's raw record (5), i2c_testing's boot record (4
+// one sector, the 10th from the end: clear of 15/107 (2 and 1), 15's raw record (11), i2c_testing's boot record (4
 // and 3) and 177's mirror (8 and 7)
 constexpr std::uint32_t flashEnd = HW::Board::flashBytes;
 using Region = Kvasir::Flash::Region<flashEnd - 10 * Kvasir::Flash::sectorSize, 1>;
@@ -186,17 +186,13 @@ void settle() {
     while(core1.passes - passes < 2U && Clock::now() < deadline) {}
 }
 
-// Core 0's stopwatch around an erase also holds taking the lockout (core 1 entering its NMI) and giving it (core 1
-// waking from its wfe): core 1's longest gap is the erase less that (about 9 µs measured on an RP2350)
-constexpr std::chrono::microseconds handover{50};
-
-// one erase, timed on core 0, core 1's gap settled after it
+// One erase, core 1's gap settled after it: how long the flash operation took (Flash::opTimes()), all of it inside the
+// lockout. Not a stopwatch around eraseSector(): that also holds the count of clk_sys in front of every flash write
+// (Clocks::xipTimingTrusted(), about 0.25 ms), in which core 1 still runs.
 std::chrono::microseconds erase() {
-    auto const t0 = Clock::now();
     static_cast<void>(Region::eraseSector(0));
-    auto const took = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - t0);
     settle();
-    return took;
+    return Kvasir::Flash::opTimes().last;
 }
 }   // namespace
 
@@ -232,7 +228,7 @@ int main() {
         auto const took = erase();
         auto const gap  = std::chrono::microseconds{core1.maxGapUs};
         // core 1 stood still for the whole erase: its longest gap covers the erase
-        if(gap + handover < took) { stoodStill = false; }
+        if(gap < took) { stoodStill = false; }
         longest = std::max(longest, took);
         UC_LOG_I("LOCKOUT|ERASE|round {}|{}|core 1's longest gap {}", r, took, gap);
         fill(r);
@@ -263,8 +259,7 @@ int main() {
         UC_LOG_I("LOCKOUT|MASKED|erase {}|core 1's longest gap {}",
                  took,
                  std::chrono::microseconds{core1.maxGapUs});
-        judge(Lockout::lockouts == before + 1U
-                && std::chrono::microseconds{core1.maxGapUs} + handover >= took,
+        judge(Lockout::lockouts == before + 1U && std::chrono::microseconds{core1.maxGapUs} >= took,
               "a core 1 with PRIMASK set is locked out too (NMI)");
     }
     judge(waitAck(run), "core 1 unmasks");

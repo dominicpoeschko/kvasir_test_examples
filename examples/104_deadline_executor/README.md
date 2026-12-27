@@ -51,7 +51,7 @@ Pico (RP2040), the same: `ok=6|fail=0`, slept 97.9 %, worst lateness outside the
 
 ```
 B=test_examples/build T=104_deadline_executor_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 30 $B $T 'EXEC\|DONE'
 ```

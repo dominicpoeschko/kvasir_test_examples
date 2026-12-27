@@ -2,8 +2,8 @@
 
 ## Board and chip differences
 
-Since 2026-09-14 the only board-specific compile define is `EXAMPLES_BOARD_HEADER` (plus `WIFI_SSID` /
-`WIFI_PASSPHRASE`, empty unless given). Chip, flash size, radio-or-not are constexpr (`Kvasir::Chip::part` - from the
+Since 2026-09-14 the only board-specific compile define is `EXAMPLES_BOARD_HEADER` (2026-12-22: `WIFI_SSID` /
+`WIFI_PASSPHRASE` are gone, the network is in the board's flash: "Shared shapes"). Chip, flash size, radio-or-not are constexpr (`Kvasir::Chip::part` - from the
 chip package's `KVASIR_CHIP_*` macros since 2026-10-18 -, `HW::Board::FlashBytes`, `HW::Board::Wifi`); a header that
 must not be included on the other chip is guarded with `#if defined(KVASIR_CHIP_RP2040)` (67/68's `Kvasir::Rtc` vs the
 always-on timer, Entropy.hpp's ROSC stand-in, 44's RP2350-only clock sources). The CMake *variables*
@@ -69,6 +69,10 @@ toolchain.md, sdk-runtime.md; corrected 2026-11-03: "nothing has run on RP2040 h
   `common/HWConfigCommon.hpp` includes `chip/rp_common/usb.hpp` and defines `HW::UsbBackend` only under
   `__has_include(<kvasir/Devices/USB/Device.hpp>)`. NO_DEVICES drops the blanket `kvasir::devices mp-units::mp-units`
   link; 173 #errors if either is on the include path. Board run owed (F + P).
+- **A new example needs its row in README.md** (2026-12-23): the tables are written by hand,
+  `scripts/check_examples_index.py` (ctest `examples_index`) fails for an example without a row, a row without a
+  folder, a wrong number and a dead relative link in README.md or doc/*.md. Run it directly: `python3 -B
+  scripts/check_examples_index.py`, no build needed.
 
 ## Multicore examples
 
@@ -112,8 +116,14 @@ toolchain.md, sdk-runtime.md; corrected 2026-11-03: "nothing has run on RP2040 h
 
 - `15_flash_eeprom`: CellStore over the flash's last two sectors (`Board::FlashBytes - 2 * SectorSize`, 0x107FE000 on
   F's 8 MiB, 0x101FE000 on a P; `107_flash_cells` uses the same region and continues its count) + a raw
-  `eraseAndWrite` record in the 5th sector from the end (4th and 3rd: i2c_testing's boot record; 6th: 204's scratch page; 7th: 206's; 8th: 211's). Since 2026-10-19 no
-  SimpleEeprom record or import of it.
+  `eraseAndWrite` record in the 11th sector from the end. Since 2026-10-19 no SimpleEeprom record or import of it.
+- Flash sectors from the end: 2-1 15 and 107; 4-3 i2c_testing's boot record; 6 204's scratch page; 7 206's; 8 211's;
+  8-7 177's mirror (over 206's and 211's); 9 221's; 10 200's; 11 15's raw record (2026-12-22, was the 5th).
+  **The radio's networks are counted from the start: sectors 507 and 508 (0x1FB000)** of every radio board,
+  `Kvasir::CYW43::StoredNetworks` - on a Pico W (2 MiB) the 5th and 4th from the end, which 15's record erased until
+  then. `common/WifiNetwork.hpp` reads the cell, the target `flash_wifi_settings` writes it; wiznet_playground's is the
+  same one, one write serves both. 72 and a chip erase take it. A new example's sector on a 2 MiB flash: a
+  `static_assert` against `StoredNetworks` as in 15.
 - OLED examples (17, 18, 20, 30): drawing in the `gfx` repo (`gfx::gfx`), panel = kvasir_devices' SSD1306 description
   (`chips/Ssd1306.hpp`, `MonoPanel.hpp`); changes go there accordingly. Text: gfx's checked-in `gfx/fonts/Sans14.hpp`,
   no generator.
@@ -134,3 +144,6 @@ toolchain.md, sdk-runtime.md; corrected 2026-11-03: "nothing has run on RP2040 h
   release_log and `--repeat 10` on both. **82-94 and 194 are ctests** with `-DKVASIR_DEVICE_TESTS=ON`
   (`add_example(... DEVICE_DONE <TAG>)` / `DEVICE_TEST`): `ctest --test-dir build -L device`, 14/14 on both boards
   2026-11-02 (~5 min a board; the `.build` fixture builds each sanitize image first).
+- **gcc's `-fsanitize=undefined` has no float-cast-overflow** (2026-12-24, 244_sanitizer_report): an example that wants a
+  sanitizer report from both compilers takes a shift, an overflow or a negation (Kvasir_SDK/cmake/arm_gcc.cmake
+  `sanitize_option` against arm_clang.cmake's list).

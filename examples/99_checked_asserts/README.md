@@ -38,7 +38,7 @@ halt on a breakpoint - the default would reboot), so `kvasir_bench.py crash` nam
 ## Running it
 
 ```
-JLINK_PROBE='Base Black' python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 99_checked_asserts_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 99_checked_asserts_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash test_examples/build 99_checked_asserts_sanitize
 # write 1 into Example::request (its address: llvm-nm -C build/99_checked_asserts_sanitize.elf | grep request)
 python3 -c 'import sys; sys.path.insert(0, "Kvasir_SDK/uc_log/tools"); import uc_log_client as c; \

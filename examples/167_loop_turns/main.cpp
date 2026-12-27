@@ -206,7 +206,7 @@ int main() {
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     // the printer reconnects after the announced reset: wait until it listens (98's rule)
-    (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+    (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     Exec::adopt<Startup>();
     TickAlarm::armIn(10ms);
 

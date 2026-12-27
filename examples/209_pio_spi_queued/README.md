@@ -4,8 +4,8 @@ The W5500 on `Kvasir::SPI::PioSpiQueued` (chip_rp_common `PioSpiQueued.hpp`): a 
 state machine and two DMA channels, with the same front and QueueCore as the PL022's `SPIQueued`. What differs is
 where MISO is sampled. The PL022 samples at the rising edge; on this board the bit is still in transition there above
 ~42 MHz (wiznet_playground, 2026-08-04). This master samples during the next bit, 5 or 6 machine cycles after the
-falling edge that put it out, chosen at compile time from the board's measured round trip (`misoRoundTripMinNs` /
-`MaxNs`; here 14 / 18 ns, measured by 208_w5500_pio_spi_probe). Pico 2 + W5500 only (`EXAMPLES_BOARD=pico2_w5500`).
+falling edge that put it out, chosen at compile time from the board's measured round trip (`misoRoundTripMin` /
+`Max`; here 14 / 18 ns, measured by 208_w5500_pio_spi_probe). Pico 2 + W5500 only (`EXAMPLES_BOARD=pico2_w5500`).
 
 ## What it shows
 

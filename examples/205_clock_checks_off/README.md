@@ -58,8 +58,8 @@ Both off leaves the range-aware clk_ref divisor and the randomisation switch. Me
 
 ```sh
 K=Kvasir_SDK/tools/kvasir_bench.py; B=test_examples/build_pico2; T=205_clock_checks_off_sanitize
-JLINK_PROBE=EDU python3 $K flash $B $T && JLINK_PROBE=EDU python3 $K wait-for $B $T 'CLKOFF\|DONE'
-for i in 1 2 3 4 5; do JLINK_PROBE=EDU python3 $K reset $B $T --line; JLINK_PROBE=EDU python3 $K wait-for $B $T 'CLKOFF\|DONE'; done
+python3 $K flash $B $T --jlink "<your J-Link>" && python3 $K wait-for $B $T --jlink "<your J-Link>" 'CLKOFF\|DONE'
+for i in 1 2 3 4 5; do python3 $K reset $B $T --jlink "<your J-Link>" --line; python3 $K wait-for $B $T --jlink "<your J-Link>" 'CLKOFF\|DONE'; done
 ```
 
 Ran on the Pico 2 + W5500 on 2026-11-04, clang sanitize: the flash boot and 5 RUN-pin boots `ok=9|fail=0`, ub 0. The

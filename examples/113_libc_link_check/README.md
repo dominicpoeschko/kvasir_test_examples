@@ -37,7 +37,7 @@ On a newlib tree: `entrypoints=0`, `ok=7` (no probe table, no strdup). A failure
 
 ```bash
 K=Kvasir_SDK/tools/kvasir_bench.py B=test_examples/build T=113_libc_link_check_sanitize
-JLINK_PROBE="Base Black" python3 $K printer start $B $T   # the Feather; build_pico: EDU
+python3 $K printer start $B $T --jlink "<your J-Link>"   # the Feather; build_pico: EDU
 python3 $K flash $B $T
 python3 $K wait-for $B $T 'LIBC\|DONE' --timeout 20
 python3 $K ub $B $T

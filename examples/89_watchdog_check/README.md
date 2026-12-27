@@ -9,7 +9,7 @@ the test.
 ## What it shows
 
 - **`Kvasir::Watchdog<Config>`** with its numbers pinned by `static_assert`: the 1 us tick
-  (`CyclesPerTick` 12 from the 12 MHz clk_ref), `Ticks`, `ReloadValue` (doubled on the RP2040 for
+  (`cyclesPerTick` 12 from the 12 MHz clk_ref), `ticks`, `reloadValue` (doubled on the RP2040 for
   erratum RP2040-E1), the longest 1 us-tick timeout (LOAD 0xffffff, RP2350 Table 1360; 0xfffffe on
   the RP2040), a coarser tick past it (20 s = 15 cycles a tick) and the driver's limit, 714 s on
   the RP2350 (the 9-bit tick divider at 511, Table 663). `arm()` / `disarm()` / `feed()` /
@@ -71,7 +71,7 @@ The whole tour takes about 45 s on the RP2350 (25 s on the RP2040).
 ## Running it
 
 ```
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 89_watchdog_check_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 89_watchdog_check_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash test_examples/build 89_watchdog_check_sanitize
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for test_examples/build 89_watchdog_check_sanitize 'WATCHDOG\|DONE' --timeout 120
 python3 Kvasir_SDK/tools/kvasir_bench.py log test_examples/build 89_watchdog_check_sanitize --grep 'WATCHDOG' --last 200
@@ -99,7 +99,7 @@ q
 EOF
 JLinkExe -NoGui 1 -SelectEmuBySN <Base Black's serial> -device RP2350_M33_0 -if SWD -speed 4000 \
     -autoconnect 1 -CommanderScript /tmp/pause.jlink
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 89_watchdog_check_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 89_watchdog_check_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py log test_examples/build 89_watchdog_check_sanitize --grep 'PAUSE|CHECK' --last 10
 ```
 
@@ -131,7 +131,7 @@ set instead of the remaining time due to a h/w bug"). So on the RP2040:
 Two things keep a printer from turning a reset into the J-Link's Rescue-DP recovery:
 
 - every deliberate reset is announced, and a timeout step asks the printer to stay away for the
-  timeout plus 1 s (`AnnouncedReset::announce(stayAwayMs)`) - otherwise a long timeout fires into
+  timeout plus 1 s (`AnnouncedReset::announce(stayAway)`) - otherwise a long timeout fires into
   the reconnected printer and the chip ends in the boot ROM's safe loop;
 - a tour boot whose previous step had a printer listening waits (up to ~3 s) until the printer is
   back and armed (`AnnouncedReset::waitForPrinter`) before it sets off the next step - otherwise

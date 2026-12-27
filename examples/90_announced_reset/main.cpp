@@ -7,7 +7,7 @@
 // What it shows
 //   - AnnouncedReset::announce(): with a printer listening it returns `acknowledged` once the printer
 //     is off the chip; the reset follows at once
-//   - announce(stayAwayMs): a reset that comes later (a watchdog left to run out) asks the printer to
+//   - announce(stayAway): a reset that comes later (a watchdog left to run out) asks the printer to
 //     stay away longer than its default 1.5 s - the request's upper half (nextRequest)
 //   - printerListening() / waitForPrinter(): the boot after the reset sees the printer come back and
 //     arm the block again; how long that took is the printer's pause, measured on the chip
@@ -46,11 +46,11 @@ using W2s = Kvasir::Watchdog<WatchdogConfig<2'000'000>>;
 enum class Reset : std::uint8_t { trigger, watchdog };
 
 struct Step {
-    std::string_view what;
-    std::uint32_t    stayAwayMs;   // what announce() asks for (0: the printer's default, 1.5 s)
-    Reset            reset;
-    std::uint32_t    awayMinMs;   // how long the printer may be away, from this boot's start
-    std::uint32_t    awayMaxMs;
+    std::string_view          what;
+    std::chrono::milliseconds stayAway;   // what announce() asks for (0: the printer's 1.5 s)
+    Reset                     reset;
+    std::uint32_t             awayMinMs;   // the printer's time away, from this boot's start
+    std::uint32_t             awayMaxMs;
 };
 
 // The printer's pause starts at its ack. The firmware then waits a grace for the printer's
@@ -61,9 +61,9 @@ struct Step {
 // The lower bounds leave the grace and 0.3 s; a pause the firmware's request did not lengthen
 // fails step 1.
 constexpr std::array steps{
-  Step{    "default_pause",     0,  Reset::trigger, 1'000, 4'000},
-  Step{     "stay_away_4s", 4'000,  Reset::trigger, 3'500, 6'500},
-  Step{"watchdog_after_4s", 4'000, Reset::watchdog, 1'500, 4'500},
+  Step{    "default_pause", 0s,  Reset::trigger, 1'000, 4'000},
+  Step{     "stay_away_4s", 4s,  Reset::trigger, 3'500, 6'500},
+  Step{"watchdog_after_4s", 4s, Reset::watchdog, 1'500, 4'500},
 };
 
 struct Tour {
@@ -149,7 +149,7 @@ void judge(std::uint32_t k) {
 
 [[noreturn]] void setOff(std::uint32_t k) {
     auto const& step = steps[k];
-    UC_LOG_I("ANNOUNCE|STEP|{}|{}|stay away {} ms", k, step.what, step.stayAwayMs);
+    UC_LOG_I("ANNOUNCE|STEP|{}|{}|stay away {} ms", k, step.what, step.stayAway.count());
     {
         auto const until = Clock::now() + 50ms;   // the line has to leave first
         while(Clock::now() < until) {}
@@ -157,10 +157,10 @@ void judge(std::uint32_t k) {
     tour.listening = AR::printerListening() ? 1U : 0U;
     tour.expect    = Tour::expectValue;
     if(step.reset == Reset::trigger) {
-        tour.outcome = static_cast<std::uint32_t>(AR::announce(step.stayAwayMs));
+        tour.outcome = static_cast<std::uint32_t>(AR::announce(step.stayAway));
         W1s::trigger();
     }
-    tour.outcome = static_cast<std::uint32_t>(AR::announce(step.stayAwayMs));
+    tour.outcome = static_cast<std::uint32_t>(AR::announce(step.stayAway));
     W2s::arm();
     W2s::feed();
     while(true) {}   // not fed: the watchdog resets the chip 2 s after the announcement
@@ -204,8 +204,8 @@ int main() {
         tour.failed  = 0;
         tour.skipped = 0;
         // the request's halves, on the chip (the host test has the edge cases)
-        checkEq("request_default", AR::nextRequest(41, 0), 42U);
-        checkEq("request_stay_away", AR::nextRequest(41, 4'000), (40U << 16) | 42U);
+        checkEq("request_default", AR::nextRequest(41, 0ms), 42U);
+        checkEq("request_stay_away", AR::nextRequest(41, 4s), (40U << 16) | 42U);
     }
 
     if(tour.next < steps.size()) {

@@ -37,7 +37,7 @@ using Clock = HW::SystickClock;
 
 namespace BG = Kvasir::BootGuard;
 
-// Two sectors 8 and 7 from the end of the flash: clear of 15's and 107's (the last five).
+// Two sectors 8 and 7 from the end of the flash: clear of 15's and 107's (the last two, 15's eleventh).
 constexpr std::uint32_t flashEnd = HW::Board::flashBytes;
 using MirrorRegion = Kvasir::Flash::Region<flashEnd - 8 * Kvasir::Flash::sectorSize, 2>;
 using MirrorStore  = Kvasir::Flash::CellStore<MirrorRegion, BG::State>;

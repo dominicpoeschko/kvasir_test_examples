@@ -21,7 +21,7 @@ and the log printer start a RAM image, and counts its loads across the printer's
 ## Running it
 
 ```
-JLINK_PROBE=... python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 91_ram_only_check_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 91_ram_only_check_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash test_examples/build 91_ram_only_check_sanitize   # a RAM load
 python3 Kvasir_SDK/tools/kvasir_bench.py reset test_examples/build 91_ram_only_check_sanitize   # a reload
 ```

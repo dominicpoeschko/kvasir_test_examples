@@ -54,7 +54,11 @@ None.
 
 On the Feather RP2350 and the Pico (RP2040), `132_log_fan_out_sanitize` under a printer: `ok=9|fail=0` (2026-10-21, with
 the duplex check; `ok=8` before),
-`kvasir_bench.py ub` = 0. How many records are lost depends on how fast the printer reads (22 on the Feather):
+`kvasir_bench.py ub` = 0. How many records are lost depends on how fast the reader is: 22 on the Feather through a
+J-Link; on the Pico 2 W through a Kvasir probe (2026-12-07, 12 boots each) 0-17 with the probe's release image and
+182-240 with its sanitize image; 2026-12-12 over 36 boots 7-39 (median 11.5, 9 above 22) with the release image of
+that day and 4-27 (median 6) with the 2026-12-07 one, 181-226 sanitize (plans/kvasir_probe/THROUGHPUT.md 1.1) (240 = nothing read while the burst ran: the ring's 60 arrived). A reader fast
+enough loses none - the burst check asks only that some of the burst was kept, and that every loss was announced:
 
 ```
 FAN|LEVEL|info 1
@@ -73,7 +77,7 @@ FAN|BURST|warn after the burst
 ⚠ 10 log records lost on this channel (ring full, or no debugger)
 FAN|BURST|done: counter 300 of 300, RTT info ring lost 22
 FAN|CHECK|3|the counter got every burst record, the RTT backend's losses aside|ok
-FAN|CHECK|3|the RTT info ring lost records (a printer reading, 1 KiB)|ok
+FAN|CHECK|3|the RTT info ring (1 KiB) kept what a reader took of the burst|ok
 FAN|CHECK|3|the warn ring lost nothing, its record kept|ok
 FAN|CHECK|3|the lost line went to the RTT backend alone (counter: 1 record, not 2)|ok
 FAN|CHECK|3|every RTT loss announced|ok

@@ -26,6 +26,50 @@ on:
     - cron: '0 4 * * 6'
 
 jobs:
+  # what common/ and scripts/ do without a board (tests/CMakeLists.txt), on both compilers
+  host-tests:
+    name: host tests, ${{ matrix.cxx }}
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/library/archlinux:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [clang++, g++]
+    steps:
+      - name: Install the compilers
+        run: |
+          pacman-key --init
+          pacman -Syu --noconfirm --disable-download-timeout git cmake ninja base-devel python clang
+
+      - name: Checkout test_examples
+        uses: actions/checkout@v7
+        with:
+          path: test_examples
+
+      - name: Checkout Kvasir_SDK
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/Kvasir_SDK
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: Kvasir_SDK
+          submodules: recursive
+
+      - name: Checkout kvasir_devices
+        uses: actions/checkout@v7
+        with:
+          repository: kvasir-io/kvasir_devices
+          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
+          path: kvasir_devices
+          submodules: recursive
+
+      - name: Build and run
+        working-directory: test_examples
+        run: |
+          cmake -S tests -B build_host -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          cmake --build build_host
+          ctest --test-dir build_host --output-on-failure
+
   build:
     name: ${{ matrix.board }}
     runs-on: ubuntu-latest

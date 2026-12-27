@@ -45,3 +45,6 @@ Run 2026-10-20 on the Feather (`169_isr_profiler_core1_sanitize`): `ok=6|fail=0`
 `every 74663 / 74999 / 75155|inside 27 / 31 / 482`. Before the profiler dropped samples across a stopped counter, every
 run after a reset failed "core 0's interval is its reload" (the probe's session clears core 0's DEMCR.TRCENA for
 ~70 ms; core 1's DWT is not touched).
+
+Through a Kvasir probe (Pico 2 W, 2026-12-06): `ok=6|fail=0` after a flash, a `reset` and a `reset --line`; the probe
+leaves the DEMCR.TRCENA the firmware set (it clears only a TRCENA it set itself, and only with the DWT and ITM idle).

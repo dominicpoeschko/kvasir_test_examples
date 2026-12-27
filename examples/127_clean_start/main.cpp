@@ -467,7 +467,7 @@ int main() {
     tour.expect = 0;
     markJump(false);
     if(!tourStart) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         tour.magic   = Tour::magicValue;
         tour.ok      = 0;
         tour.failed  = 0;
@@ -490,7 +490,8 @@ int main() {
         // The start after the jump builds the RTT control block anew (.data); a probe read in flight would write
         // its old read offset back over it. So the jump is announced like a reset: the printer drains the ring and
         // stays off the chip until the start is done. Without a printer, a pause lets any other RTT reader finish.
-        if(Kvasir::AnnouncedReset::announce(200) != Kvasir::AnnouncedReset::Outcome::acknowledged) {
+        if(Kvasir::AnnouncedReset::announce(200ms) != Kvasir::AnnouncedReset::Outcome::acknowledged)
+        {
             auto const until = Clock::now() + 100ms;
             while(Clock::now() < until) {}
         }

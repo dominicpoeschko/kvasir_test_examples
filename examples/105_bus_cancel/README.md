@@ -64,7 +64,7 @@ when it is cancelled (`removed`, `cancelled`); the resubmitted probe fails at th
 
 ```
 B=test_examples/build T=105_bus_cancel_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 30 $B $T 'CANCEL\|DONE'
 ```

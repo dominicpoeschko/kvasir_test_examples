@@ -50,6 +50,7 @@ boot: test_examples(... 203_fault_own_stack_sanitize ...) reset cause: watchdogT
 the run before this one ended in a fault on core 0 (1 since the last report, this is the first): CFSR 0x00010000 HFSR 0x00000000 ...
   PC=0x10003998 LR=0x100036a9 SP=0x20072978 xPSR=0x69000000 EXC_RETURN=0xfffffff9 CONTROL=0x0 ...
   R4=0x20078a78 ... MSP=0x20072958 PSP=0x00000000 MSPLIM=0x20000018 ...
+  type(usageFault) forced(false) info(undefinedInstruction) address(none)
 OWNSTACK|VERDICT|intact 6144 of 6144 words|reaction SP 0x20079660|own stack 0x20078e60..0x20079660|block from 0x200729cc
 OWNSTACK|CHECK|one fault recorded|ok
 OWNSTACK|CHECK|the stacked PC is faultBelow()'s udf|ok
@@ -58,6 +59,8 @@ OWNSTACK|CHECK|the reaction ran on the handler's own stack|ok
 OWNSTACK|CHECK|main's block intact after the record, the clean-up and the reaction|ok
 OWNSTACK|DONE|ok=5|fail=0
 ```
+
+The boot report's `type(...)` line is newer than this run: it is written here from the CFSR shown.
 
 The reaction's SP is the own stack's top exactly: a `[[noreturn]]` reaction saves no registers.
 

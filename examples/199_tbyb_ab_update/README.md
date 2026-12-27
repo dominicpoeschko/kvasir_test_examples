@@ -68,6 +68,16 @@ names it.
 - **`Kvasir::Picobin::sealOf()`** (`chip/PicobinSeal.hpp`): the upgrade sealed on the board from the running image -
   the changed link word and the 22-word block behind it, no allocation - and the boot ROM launches it as a TBYB trial;
   the corrupt one is the same with one digest bit flipped (`Seal::digestAt`).
+- **The hash engine is a type** (`Picobin::HashEngine`): `sealOf<Sha::Engine>()` and `walk<Sha::Engine>()` hash on the
+  chip's SHA-256 block (`Kvasir::Sha256::Sha256<>`, `chip/rp_common/Sha256.hpp`, in the Startup list); without it they
+  hash in software (`Picobin::Sha256`, constexpr). Boot 2 walks the sealed upgrade with both: the same IMAGE_DEF and
+  verdict, sooner on the block. A `Walker` fed by hand gets its engine with every `feed()`.
+- **An update does not hang on the block**: `sealOrSoftware<Sha::Engine>()` and `walkOrSoftware<Sha::Engine>()` go once
+  more in software when the block has no digest, and call their last argument first (a log line). Boot 2 walks the
+  upgrade while another engine holds the block: the same IMAGE_DEF and verdict. A hash that does not hold is the image's
+  fault and is not tried twice.
+- **A hook between the pieces**: `sealOf()` and `walk()` call their last argument after every 4 KiB at most - where a
+  firmware feeds its watchdog. The SEAL line counts the calls.
 - **`Picobin::Walker` without `hashImageDef`** (and `FlashWalker`'s `hashImageDefs`): boot 2 walks the sealed upgrade
   in Q both ways - the same IMAGE_DEF (place, version, TBYB), its hash `ok` against `unchecked`; hashed it reads the
   whole image, 50 924 bytes in 401 ms (sanitize, software SHA-256), without 1 424 bytes in 0.7 ms. What a firmware that
@@ -202,7 +212,8 @@ Also run, 2026-11-02: clang `release_log` and `debug`, gcc `sanitize` (before th
 
 Since 2026-11-03 (`Picobin::sealOf()`, the diagnostics and the walk without the hash, clang sanitize,
 `ok=149|fail=0`): the BOOT line carries the diagnostics, a SEAL line comes before each upgrade, boot 2 times the two
-walks, and every boot after a flash update has four checks more:
+walks, and every boot after a flash update has four checks more (the SEAL and WALK lines as they were with both hashes
+in software):
 
 ```
 TBYB|STEP|install|image 47652 bytes
@@ -238,6 +249,19 @@ TBYB|DONE|ok=149|fail=0
 The appended block's offset is the image's length rounded to a word: it moves with the build (`0x9748` in the clang
 sanitize image, `0xb0d4` in gcc's). Boot 2 is the boot ROM refusing a flash update: boot type `0x04`, yet partition
 1 - the hash it checked is the one the reader called `bad`.
+
+With the hashes on the SHA-256 block, not run on a board yet: the SEAL line ends in the hook's calls and the seal's time
+and has two checks behind it, the WALK line has the walk's time on the block and in software and two checks more, so
+`ok=155|fail=0` is expected:
+
+```
+TBYB|SEAL|link at 0x11c|block at <end>, 22 words|<n> pieces in <t>
+TBYB|CHECK|sealOf: the hook runs after every 4 KiB|ok
+TBYB|CHECK|sealOrSoftware: hashed on the SHA-256 block|ok
+TBYB|WALK|hashed <bytes> bytes in <t>, in software in <t>|without the hash 1424 bytes in <t>
+TBYB|CHECK|Walker on the SHA-256 block: the software walk's answer, sooner|ok
+TBYB|CHECK|walkOrSoftware, the block held by another engine: the same, in software|ok
+```
 
 ## Run it
 

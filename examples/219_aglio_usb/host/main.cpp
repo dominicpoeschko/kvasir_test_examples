@@ -14,7 +14,9 @@
 #include "../Device.hpp"
 #include "../Wire.hpp"
 
+#include <aglio/inbox.hpp>
 #include <aglio/packager.hpp>
+#include <aglio/serializer.hpp>
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -36,9 +38,23 @@
 #include <string_view>
 #include <termios.h>
 #include <unistd.h>
+#include <variant>
 #include <vector>
 
+namespace AglioUsbHost {
+/// What sits where a Hello would, but starts with other magic bytes: a Hello's layout, so its frame is a Hello's but for
+/// those four bytes (glaze reflects it: a named namespace).
+struct ForeignHello {
+    aglio::Constant<"AGLX"> magic{};
+    std::uint64_t           shape{};
+};
+
+using ForeignFrame = std::variant<ForeignHello>;   // index 0, as the Hello's
+}   // namespace AglioUsbHost
+
 namespace {
+using AglioUsbHost::ForeignFrame;
+using AglioUsbHost::ForeignHello;
 
 /// The host's containers: the wire does not know the difference to the board's static ones.
 struct StdContainers {
@@ -86,6 +102,11 @@ using W        = AglioUsb::Wire<StdContainers>;
 using Hostile  = AglioUsb::Wire<StdContainers, std::uint8_t>;   // bools as bytes: the same wire
 using Packager = aglio::Packager<AglioUsb::Protocol<Crc16>>;
 using Bytes    = std::vector<std::byte>;
+using Inbox    = aglio::Inbox<Packager, Bytes>;
+
+// the board's static containers and this end's std ones: one shape (the board compiles against the same pin)
+static_assert(W::shape == AglioUsb::wireShape,
+              "the host's containers give the wire another shape");
 
 /// Noise in front of every fifth echo.
 constexpr bool noiseBefore(std::uint16_t number) { return number % 5 == 2; }
@@ -93,7 +114,7 @@ constexpr bool noiseBefore(std::uint16_t number) { return number % 5 == 2; }
 struct Host {
     bool verbose{};
 
-    Bytes                     received{};
+    Inbox                     received{};
     std::uint16_t             next{};
     std::uint16_t             valuesRight{};
     std::uint16_t             bytesSame{};
@@ -106,7 +127,7 @@ struct Host {
     bool start(Out&& out) {
         Bytes          frame;
         W::Frame const hello{
-          W::Hello{.magic = AglioUsb::helloMagic, .cases = AglioUsb::caseCount}
+          W::Hello{.magic = {}, .shape = W::shape}
         };
         if(!Packager::pack(frame, hello)) { return false; }
         bytesSent += static_cast<std::uint32_t>(frame.size());
@@ -117,23 +138,19 @@ struct Host {
     bool feed(std::span<std::byte const> bytes,
               Out&&                      out) {
         bytesReceived += static_cast<std::uint32_t>(bytes.size());
-        received.insert(received.end(), bytes.begin(), bytes.end());
+        received.append(bytes);   // a std::vector: it takes them all
 
         while(true) {
             W::Frame   frame;
-            auto const result = Packager::unpack(received, frame);
-            if(!result) {
-                drop(result.error().consumed);
-                return true;
-            }
+            auto const result = received.unpack(frame);
+            if(!result) { return true; }   // what is no frame the inbox dropped already
             if(auto const* sent = std::get_if<W::Case>(&frame)) {
-                if(!judgeAndEcho(*sent, std::span{received}.first(result->consumed), out)) {
+                if(!judgeAndEcho(*sent, received.pending().first(result->consumed), out)) {
                     return false;
                 }
             } else if(auto const* verdict = std::get_if<W::Summary>(&frame)) {
                 summary = *verdict;
             }
-            drop(result->consumed);
         }
     }
 
@@ -162,16 +179,15 @@ struct Host {
                          summary->bytesSent);
         } else {
             std::println("board: no summary - the run stopped at case {}", next);
-            if(!received.empty()) {
+            auto const left = received.pending();
+            if(!left.empty()) {
                 std::println(
                   "host:  {} B left that make no frame this end can read (a type whose size "
                   "differs "
                   "between the two machines looks like this):",
-                  received.size());
+                  left.size());
                 std::string hex;
-                for(auto const byte :
-                    std::span{received}.first(std::min<std::size_t>(received.size(), 96)))
-                {
+                for(auto const byte : left.first(std::min<std::size_t>(left.size(), 96))) {
                     hex += std::format("{:02x} ", std::to_integer<unsigned>(byte));
                 }
                 std::println("       {}", hex);
@@ -181,11 +197,6 @@ struct Host {
     }
 
 private:
-    void drop(std::size_t count) {
-        received.erase(received.begin(),
-                       std::next(received.begin(), static_cast<std::ptrdiff_t>(count)));
-    }
-
     template<typename Out>
     bool judgeAndEcho(W::Case const&             sent,
                       std::span<std::byte const> itsBytes,
@@ -315,7 +326,7 @@ int runOnPort(std::string const& path,
     using namespace std::chrono_literals;
     Port port;
     if(!port.open(path)) { return 2; }
-    std::println("port {}", path);
+    std::println("port {}, wire shape {:#x}", path, W::shape);
 
     Host       host{.verbose = verbose};
     auto const send = [&port](std::span<std::byte const> bytes) { return port.write(bytes); };
@@ -336,7 +347,15 @@ int runOnPort(std::string const& path,
 
 // ---- no board: its logic at the other end -------------------------------------------------------------------------
 struct Quiet {
-    static void started() {}
+    static inline unsigned starts{};        // runs the board started
+    static inline unsigned otherShapes{};   // Hellos of another shape it refused
+
+    static void started(std::uint64_t) { ++starts; }
+
+    static void otherShape(std::uint64_t,
+                           std::uint64_t) {
+        ++otherShapes;
+    }
 
     static void caseDone(std::uint16_t,
                          std::string_view,
@@ -354,11 +373,46 @@ struct Quiet {
     }
 };
 
+/// What is no Hello of this wire starts no run: a frame like a Hello with other magic bytes (aglio does not read it as
+/// one) and a Hello of another shape (the board reads it and says no). Then the run starts on the right one.
+bool refusesForeignHellos(AglioUsb::Device<StdContainers,
+                                           Crc16,
+                                           Quiet>& board) {
+    auto const ignore = [](std::span<std::byte const>) { return true; };
+    Bytes      frame;
+    if(!Packager::pack(frame,
+                       ForeignFrame{
+                         ForeignHello{.magic = {}, .shape = W::shape}
+    }))
+    {
+        return false;
+    }
+    board.feed(frame, ignore);
+    bool const foreignIgnored = Quiet::starts == 0 && Quiet::otherShapes == 0 && !board.active();
+
+    frame.clear();
+    if(!Packager::pack(frame,
+                       W::Frame{
+                         W::Hello{.magic = {}, .shape = W::shape ^ 1U}
+    }))
+    {
+        return false;
+    }
+    board.feed(frame, ignore);
+    bool const otherShapeRefused = Quiet::starts == 0 && Quiet::otherShapes == 1 && !board.active();
+
+    std::println("board (loopback): a Hello with other magic bytes {}, one of another shape {}",
+                 foreignIgnored ? "ignored" : "STARTED A RUN",
+                 otherShapeRefused ? "refused" : "NOT REFUSED");
+    return foreignIgnored && otherShapeRefused;
+}
+
 int runLoopback(bool verbose) {
     Host                                          host{.verbose = verbose};
     AglioUsb::Device<StdContainers, Crc16, Quiet> board{};
-    Bytes                                         toBoard;
-    Bytes                                         toHost;
+    if(!refusesForeignHellos(board)) { return 1; }
+    Bytes      toBoard;
+    Bytes      toHost;
     auto const queueForBoard = [&toBoard](std::span<std::byte const> bytes) {
         toBoard.insert(toBoard.end(), bytes.begin(), bytes.end());
         return true;
@@ -397,7 +451,7 @@ int runLoopback(bool verbose) {
         }
     }
     host.report();
-    return host.passed() ? 0 : 1;
+    return host.passed() && Quiet::starts == 1 ? 0 : 1;
 }
 
 }   // namespace

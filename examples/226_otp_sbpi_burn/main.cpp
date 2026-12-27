@@ -132,7 +132,7 @@ void sbpiBurn() {
 int main() {
     HW::logBoardBanner();
     // the printer arms the block after a flash or reset: wait for it, so no line goes before it listens
-    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3'000'000));
+    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3s));
     UC_LOG_I("226_otp_sbpi_burn: {}",
              std::string_view{burn ? "BURNS one bit of row 0xf00" : "dry run, nothing burnt"});
     sbpiBurn();

@@ -25,7 +25,9 @@
 // every layer.
 #include "Board.hpp"
 #include "Entropy.hpp"
+#include "WifiNetwork.hpp"
 
+#include <chip/rp_common/FlashRegion.hpp>
 #include <chip/rp_common/SPIQueued.hpp>
 #include <chrono>
 #include <cstddef>
@@ -36,7 +38,9 @@
 #include <kvasir/Net/ServiceGroup.hpp>
 #include <kvasir/Net/drivers/Cyw43/Cyw43PioSpi.hpp>
 #include <kvasir/Net/drivers/Cyw43/Cyw43Raw.hpp>
+#include <kvasir/Net/drivers/Cyw43/Cyw43StoredNetworks.hpp>
 #include <kvasir/Net/drivers/W5500_raw.hpp>
+#include <kvasir/Runtime/CellStore.hpp>
 #include <string_view>
 #include <type_traits>
 
@@ -228,31 +232,26 @@ static_assert((HW::Detail::macFirstByte & HW::Detail::macLocalBit) == HW::Detail
 using Eth = HW::NetLink::Eth<NetCfg>;
 
 namespace HW {
-// The network the radio joins, from the WIFI_SSID / WIFI_PASSPHRASE the build was configured
-// with (CMakeLists.txt defines both on every board, empty when not given).
-// NOLINTBEGIN(readability-redundant-string-init) // "" only in a build configured without a network
-inline constexpr std::string_view wifiSsid{WIFI_SSID};
-inline constexpr std::string_view wifiPassphrase{WIFI_PASSPHRASE};
-// NOLINTEND(readability-redundant-string-init)
+/// The networks stored on the board (WifiNetwork.hpp says how they get there), in the sectors kvasir_devices' cell
+/// names. Only a radio board's image reads them (bringUpLink).
+using WifiNetworks
+  = Kvasir::Flash::CellStore<Kvasir::Flash::Region<Kvasir::CYW43::StoredNetworks::flashOffset,
+                                                   Kvasir::CYW43::StoredNetworks::flashSectors>,
+                             Kvasir::CYW43::StoredNetworks>;
+// behind the end of a smaller flash its addresses start again at 0: the store would erase the image
+static_assert(!Board::wifi
+                || Kvasir::CYW43::StoredNetworks::flashOffset
+                       + (Kvasir::CYW43::StoredNetworks::flashSectors * Kvasir::Flash::sectorSize)
+                     <= Board::flashBytes,
+              "the radio's stored networks do not fit into this board's flash");
 }   // namespace HW
 
-/// What brings the link up beyond the driver's own bring-up: nothing for a wired link; for
-/// a driver that can join a network (the radio), the network the build was configured
-/// with. Every net example calls this once, after the node exists.
+/// What brings the link up beyond the driver's own bring-up: nothing for a wired link; for a driver that joins a
+/// network (the radio), the network stored on the board. Every net example calls this once, after the node exists.
 template<typename EthT>
 void bringUpLink([[maybe_unused]] EthT& eth) {
-    if constexpr(requires { eth.connect(HW::wifiSsid, HW::wifiPassphrase); }) {
-        if constexpr(HW::wifiSsid.empty()) {
-            UC_LOG_W(
-              "wifi: no network configured - configure with -DWIFI_SSID=... "
-              "-DWIFI_PASSPHRASE=...");
-        } else {
-            if(auto const r = eth.connect(HW::wifiSsid, HW::wifiPassphrase); !r) {
-                UC_LOG_C("wifi: cannot join {}: {}", HW::wifiSsid, EthT::describe(r.error()));
-            } else {
-                UC_LOG_I("wifi: joining {}", HW::wifiSsid);
-            }
-        }
+    if constexpr(requires { eth.connect(std::string_view{}, std::string_view{}); }) {
+        HW::joinStoredNetwork<HW::WifiNetworks>(eth);
     }
 }
 
@@ -271,7 +270,7 @@ void logAddresses([[maybe_unused]] EthT& eth) {
 namespace HW {
 /// What every net example does once the node exists - built with the stack's 128-bit key
 /// from the TRNG (Entropy.hpp; HW::Trng has to be in the Startup list): bring the link up
-/// (bringUpLink: nothing on a wired link, the configured network on the radio). Returns the
+/// (bringUpLink: nothing on a wired link, the network stored on the board on the radio). Returns the
 /// link driver, which is what the services and the watcher below take.
 ///
 ///     [[KVASIR_NO_DESTROY]] static Kvasir::Net::Node<Eth> node{{.hostname = NetCfg::hostname},

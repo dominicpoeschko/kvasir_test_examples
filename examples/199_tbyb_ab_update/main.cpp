@@ -34,7 +34,12 @@
 //   - Kvasir::Bootrom::rebootFlashUpdate(windowBase, diagnosticPartition) (chip/rp_common/BootromReboot.hpp): the
 //     FLASH_UPDATE reboot, the boot ROM's diagnostics pointed at the pair (a regular reboot() that returns first);
 //     BootInfo::diagnosticPartition, diagnosticA() / diagnosticB() and the Bootrom::Diagnostic bits it reads back.
-//   - Kvasir::Picobin::sealOf() (chip/PicobinSeal.hpp): the upgrade sealed on the board, judged by the boot ROM.
+//   - Kvasir::Picobin::sealOf<Sha::Engine>() (chip/PicobinSeal.hpp): the upgrade sealed on the board, judged by the
+//     boot ROM; its hash on the chip's SHA-256 block (Kvasir::Sha256::Sha256<>, in the Startup list), a hook called
+//     between its pieces (where a firmware feeds its watchdog).
+//   - Picobin::walk<Sha::Engine>() and the software engine over the same upgrade, timed: the same verdict.
+//   - Picobin::sealOrSoftware() and walkOrSoftware(): when the block has no digest (here: another engine holds it), once
+//     more in software. An update does not hang on the block.
 //   - Picobin::Walker's `hashImageDef` false: the walk of the upgrade without its hash - the same IMAGE_DEF, `unchecked`,
 //     without reading the image (what a firmware reading its own partition table in a main-loop turn takes).
 //   - Kvasir::Bootrom::explicitBuy() under XIP off (chip/rp_common/BootInfo.hpp) on real trials, bootInfo() /
@@ -52,6 +57,7 @@
 #include <chip/rp_common/BootInfo.hpp>
 #include <chip/rp_common/BootromReboot.hpp>
 #include <chip/rp_common/FlashOps.hpp>
+#include <chip/rp_common/Sha256.hpp>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -68,6 +74,8 @@
 using namespace std::chrono_literals;
 
 using Clock = HW::SystickClock;
+using Sha
+  = Kvasir::Sha256::Sha256<>;   // the SHA-256 block: what the seal and most walks here hash with
 
 using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
                                          Clock,
@@ -75,7 +83,8 @@ using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
                                          Kvasir::Boot::Report<>,
                                          FaultHandler,
                                          StackProtector,
-                                         HW::LedPinConfig>;
+                                         HW::LedPinConfig,
+                                         Sha>;
 
 namespace {
 namespace Bootrom = Kvasir::Bootrom;
@@ -235,7 +244,7 @@ ReadMode readMode() {
 /// Wait for the printer before anything that needs it: the lines before a reboot, a flash write (the printer reads the
 /// image right after it arms: 107's note).
 void waitForPrinter() {
-    if(Kvasir::AnnouncedReset::waitForPrinter(3'000'000)) {
+    if(Kvasir::AnnouncedReset::waitForPrinter(3s)) {
         auto const until = Clock::now() + 500ms;
         while(Clock::now() < until) {}
     }
@@ -287,17 +296,30 @@ struct Upgrade {
 
 /// The upgrade, sealed by Picobin::sealOf() as `picotool seal --hash --major 1 --minor 0` (and TBYB) seals an image: the
 /// first block linked to a second IMAGE_DEF behind the image - TBYB, VERSION 1.0, a load map over the whole copy,
-/// HASH_DEF and HASH_VALUE - which links back. `corrupt` flips one bit of the digest. nullopt: sealOf() refused.
+/// HASH_DEF and HASH_VALUE - which links back. Hashed on the SHA-256 block, a call of ours after every piece of it.
+/// `corrupt` flips one bit of the digest. nullopt: sealOf() refused.
 std::optional<Upgrade> upgradePatches(bool corrupt) {
-    auto const s = Pb::sealOf(ownImage(), {.version = upgradeVersion, .tbyb = true});
+    std::uint32_t pieces{};
+    auto const    start = Clock::now();
+    bool          inSoftware{};
+    auto const    s = Pb::sealOrSoftware<Sha::Engine>(
+      ownImage(),
+      {.version = upgradeVersion, .tbyb = true},
+      [&pieces] { ++pieces; },
+      [&inSoftware] { inSoftware = true; });
+    auto const took = Clock::now() - start;
     if(!s) {
         UC_LOG_E("TBYB|SEAL|refused: error {}", static_cast<unsigned>(s.error()));
         return std::nullopt;
     }
-    UC_LOG_I("TBYB|SEAL|link at {:#x}|block at {:#x}, {} words",
+    UC_LOG_I("TBYB|SEAL|link at {:#x}|block at {:#x}, {} words|{} pieces in {}",
              s->linkAt,
              s->blockOffset,
-             s->wordCount);
+             s->wordCount,
+             pieces,
+             std::chrono::duration_cast<std::chrono::microseconds>(took));
+    judge(pieces >= imageBytes() / Pb::maxReadBytes, "sealOf: the hook runs after every 4 KiB");
+    judge(!inSoftware, "sealOrSoftware: hashed on the SHA-256 block");
     Upgrade out{};
     out.patches[out.count++] = Patch{s->linkAt, s->link};
     for(std::uint32_t i = 0; i < s->wordCount; ++i) {
@@ -336,29 +358,42 @@ romIds() {
                       std::uint64_t{words[6]} | (std::uint64_t{words[7]} << 32U)};
 }
 
-/// Walker over a partition, fed the boot ROM's reads one at a time from the untranslated window.
+/// The walk of a partition from the untranslated window, its hashes on the SHA-256 block.
 Pb::Walker walkPartition(std::uint32_t partition) {
-    auto const window = untranslated(partitionStart[partition], partitionBytes[partition]);
-    Pb::Walker walker{
+    return Pb::walk<Sha::Engine>(
+      untranslated(partitionStart[partition], partitionBytes[partition]),
       Pb::Window{.bytes      = partitionBytes[partition],
-                 .xipAddress = Kvasir::Flash::xipBase + partitionStart[partition]}
-    };
-    while(auto const read = walker.want()) {
-        auto const [at, length] = *read;
-        walker.feed(window.subspan(at, std::min<std::size_t>(length, window.size() - at)));
-    }
-    return walker;
+                 .xipAddress = Kvasir::Flash::xipBase + partitionStart[partition]});
 }
 
-/// walkPartition() with the IMAGE_DEF's hash checked or not (Walker's `hashImageDef`), counting what it read and timing
-/// it: a firmware that wants the loop only (its partition table, the IMAGE_DEF's place and version) skips the hash,
-/// which reads the whole image.
+/// walkPartition() while another engine holds the block: no digest from it, so the walk is made once more in software.
+/// nullopt: it was not.
+std::optional<Pb::ParsedBlock> walkInSoftware(std::uint32_t partition) {
+    Sha::Engine holder{};
+    holder.start();
+    bool       inSoftware{};
+    auto const walked = Pb::walkOrSoftware<Sha::Engine>(
+      untranslated(partitionStart[partition], partitionBytes[partition]),
+      Pb::Window{.bytes      = partitionBytes[partition],
+                 .xipAddress = Kvasir::Flash::xipBase + partitionStart[partition]},
+      {},
+      true,
+      true,
+      {},
+      [&inSoftware] { inSoftware = true; });
+    return inSoftware ? walked.imageDef() : std::nullopt;
+}
+
+/// walkPartition(), Walker fed the boot ROM's reads one at a time and the hashes on `Engine`, with the IMAGE_DEF's hash
+/// checked or not (Walker's `hashImageDef`), counting what it read and timing it: a firmware that wants the loop only
+/// (its partition table, the IMAGE_DEF's place and version) skips the hash, which reads the whole image.
 struct TimedWalk {
     std::optional<Pb::ParsedBlock> def;
     std::uint32_t                  bytes;
     Clock::duration                took;
 };
 
+template<Pb::HashEngine Engine>
 TimedWalk timedWalk(std::uint32_t partition,
                     bool          hashImageDef) {
     auto const window = untranslated(partitionStart[partition], partitionBytes[partition]);
@@ -370,12 +405,13 @@ TimedWalk timedWalk(std::uint32_t partition,
       true,
       hashImageDef
     };
+    Engine        sha{};
     std::uint32_t bytes{};
     while(auto const read = walker.want()) {
         auto const [at, length] = *read;
         auto const piece = window.subspan(at, std::min<std::size_t>(length, window.size() - at));
         bytes += static_cast<std::uint32_t>(piece.size());
-        walker.feed(piece);
+        walker.feed(piece, sha);
     }
     return {walker.imageDef(), bytes, Clock::now() - start};
 }
@@ -714,14 +750,24 @@ int main() {
                     && copied->exe && copied->hash == Pb::ParsedBlock::Hash::ok
                     && copied->version == upgradeVersion,
                   "Q: the appended IMAGE_DEF wins its loop - TBYB, version 1.0, its hash holds");
-                // the same walk without the hash: the same block, version and TBYB, a fraction of the reads
-                auto const hashed = timedWalk(q, true);
-                auto const loop   = timedWalk(q, false);
-                UC_LOG_I("TBYB|WALK|hashed {} bytes in {}|without the hash {} bytes in {}",
-                         hashed.bytes,
-                         std::chrono::duration_cast<std::chrono::microseconds>(hashed.took),
-                         loop.bytes,
-                         std::chrono::duration_cast<std::chrono::microseconds>(loop.took));
+                // the same walk with the hash in software, and without the hash: the same block, version and TBYB, a
+                // fraction of the reads
+                auto const hashed   = timedWalk<Sha::Engine>(q, true);
+                auto const software = timedWalk<Pb::Sha256>(q, true);
+                auto const loop     = timedWalk<Sha::Engine>(q, false);
+                UC_LOG_I(
+                  "TBYB|WALK|hashed {} bytes in {}, in software in {}|without the hash {} bytes in "
+                  "{}",
+                  hashed.bytes,
+                  std::chrono::duration_cast<std::chrono::microseconds>(hashed.took),
+                  std::chrono::duration_cast<std::chrono::microseconds>(software.took),
+                  loop.bytes,
+                  std::chrono::duration_cast<std::chrono::microseconds>(loop.took));
+                judge(hashed.def == software.def && hashed.bytes == software.bytes
+                        && hashed.took < software.took,
+                      "Walker on the SHA-256 block: the software walk's answer, sooner");
+                judge(hashed.def.has_value() && walkInSoftware(q) == hashed.def,
+                      "walkOrSoftware, the block held by another engine: the same, in software");
                 judge(loop.def.has_value() && hashed.def.has_value()
                         && loop.def->offset == hashed.def->offset
                         && loop.def->version == hashed.def->version

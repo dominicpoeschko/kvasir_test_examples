@@ -169,13 +169,13 @@ int main() {
     tour.expect         = 0;
     // a printer that heard the last announced reset reconnects after it: the next announcement must reach it, so
     // wait until it listens again (80_panic_reboot's rule; the watchdog is disarmed meanwhile)
-    if(tourBoot) { (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000); }
+    if(tourBoot) { (void)Kvasir::AnnouncedReset::waitForPrinter(3s); }
     TickAlarm::arm(HW::TimerClock::now() + 10ms);
 
     auto const previous = tourBoot ? static_cast<Step>(tour.step) : Step::start;
     switch(previous) {
     case Step::start:
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         tour.magic = Tour::magicValue;
         tour.ok    = 0;
         tour.fail  = 0;
@@ -221,7 +221,7 @@ int main() {
     tour.expect = Tour::expectValue;
     if(next == Step::hang) {
         // a reset nobody announces otherwise: the printer stays off the chip through it (RP2040 Rescue-DP park)
-        (void)Kvasir::AnnouncedReset::announce(1'500);
+        (void)Kvasir::AnnouncedReset::announce(1'500ms);
         while(true) {}   // no supervisor turn: the watchdog's 500 ms run out
     }
     silence = static_cast<std::uint32_t>(next == Step::blink ? Silence::blink : Silence::tick);

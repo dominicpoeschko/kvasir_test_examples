@@ -113,7 +113,7 @@ int main() {
     // a printer that heard the last reboot is away for its pause, then reconnects: the next reboot must not fall into
     // that reconnect (on the RP2040 the J-Link DLL then "rescues" the chip), so wait until it listens again
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
 
     if(!tourBoot) {
@@ -124,7 +124,7 @@ int main() {
         tour.fail  = 0;
         judge(Kvasir::Chip::debuggerPresent(), "debuggerPresent() is true");
         // this boot may be one a printer's flash or reset started: its J-Link may still be reconnecting
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         UC_LOG_I("RUNTIME|STEP|1|Chip::reboot()");
         beforeReboot(1);
         Kvasir::Chip::reboot();

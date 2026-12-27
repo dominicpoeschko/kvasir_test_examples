@@ -11,7 +11,7 @@
 //   - a release TU reads only uc_log's macro front end: no remote_fmt, fmt, glaze, enchantum, mp-units (checked
 //     below at compile time), and its log call sites still name their arguments
 //   - with LOG_REFLECTED_STRUCTS OFF a reflectable struct is logged by its fields; `UC_LOG_I("{}", sample)` would not
-//     compile ("implicit instantiation of undefined template remote_fmt::formatter<Sample>")
+//     compile, and the error names the switch (README)
 #include "Board.hpp"
 #include "Periodic.hpp"
 

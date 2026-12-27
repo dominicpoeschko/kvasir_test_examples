@@ -70,7 +70,7 @@ RECOVERY|DONE|ok=7|fail=0
 
 ```
 B=test_examples/build T=154_recovery_kit_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 20 $B $T 'RECOVERY\|DONE'
 python3 Kvasir_SDK/tools/kvasir_bench.py ub $B $T

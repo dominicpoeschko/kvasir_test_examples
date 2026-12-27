@@ -51,7 +51,7 @@ python3 $K ub $B $T; python3 $K printer stop $B $T
 ```
 
 Run on the Feather (an RP2350 A2) on 2026-10-28, sanitize: the flash boot and 10 RUN-pin boots `ok=6|fail=0`, ub 0.
-With the record (2026-11-04, the Pico 2 + W5500, an A2 too, `JLINK_PROBE=EDU`, `B=test_examples/build_pico2`): the
+With the record (2026-11-04, the Pico 2 + W5500, an A2 too, `JLINK_PROBE="<your J-Link>"`, `B=test_examples/build_pico2`): the
 flash boot and 10 RUN-pin boots `ok=7|fail=0`, ub 0. The RUN-pin boots found STABLE after 8008..9192 reads, and every
 one settled in the minimum 8 counts, worst step 96..352 against a tolerance of ~1567. The Pico tree builds it
 (expected the same eight checks, the STABLE bound counted at the RP2040's 12 MHz); its run is owed.

@@ -11,6 +11,10 @@ RP2350 only: the RP2040 has no TRNG, so the example is not in the `pico` / `pico
 - **`Kvasir::Trng::Trng<Config>`** (`chip/rp_common/Trng.hpp`), new for this example: the
   block as a Startup-list peripheral. `fill()` waits for and returns one fill (six words),
   `next32()` / `next64()` hand out words from a cached fill.
+- **A wait with an end.** A generator that gives nothing (held in reset, or every run rejected)
+  ends in `Trng::Failure` from `fill()` and `tryNext32()` after three runs of 200 ms or more, each
+  restarted; `next32()`, which has no word to return, panics (cause timeout). The next call tries again.
+- **Both cores may draw**: one lock is held over a draw and its fill. Not from an interrupt handler.
 - **Checked versus raw samples.** This example runs checked (`rawSamples = false`): the
   block's von Neumann decorrelator and its statistical tests on, 250 rng_clk cycles between
   samples (the driver's default for it): uniform words, a fill in about 1.3 ms. A run the

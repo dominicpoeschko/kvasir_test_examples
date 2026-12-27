@@ -163,7 +163,7 @@ int main() {
     // A listening printer arms the announced-reset block first and then reads the whole image for its firmware check:
     // a flash erase or program meanwhile (XIP off) can leave the QMI stuck in direct mode.
     // So after it arms, give it its check before this boot writes.
-    if(Kvasir::AnnouncedReset::waitForPrinter(3'000'000)) {
+    if(Kvasir::AnnouncedReset::waitForPrinter(3s)) {
         auto const until = Clock::now() + 500ms;
         while(Clock::now() < until) {}
     }

@@ -231,7 +231,7 @@ int main() {
         tour.ok     = 0;
         tour.failed = 0;
         // a printer's flash or reset may still be reconnecting: the first reboot must not fall into that
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     } else {
         auto const& s = steps[tour.next - 1];
         // how many turns the other core made after the last start: core 1 after a panic on core 0, and the reverse

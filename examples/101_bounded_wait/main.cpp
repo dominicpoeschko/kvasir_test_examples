@@ -108,9 +108,7 @@ int main() {
     tour.expect         = 0;
 
     if(tourBoot) {
-        if(tour.printerWasListening == 1U) {
-            (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
-        }
+        if(tour.printerWasListening == 1U) { (void)Kvasir::AnnouncedReset::waitForPrinter(3s); }
         // the boot after the Panic step: the record names the timeout and the register
         bool const good = last
                        && last->cause == static_cast<std::uint32_t>(Kvasir::Panic::Cause::timeout)
@@ -124,7 +122,7 @@ int main() {
         judge(good, "panic record: cause timeout, detail the register");
         UC_LOG_I("WAIT|DONE|ok={}|fail={}", tour.ok, tour.fail);
     } else {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         tour.ok   = 0;
         tour.fail = 0;
         UC_LOG_I(

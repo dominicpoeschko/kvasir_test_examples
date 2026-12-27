@@ -9,9 +9,9 @@
 //     ...
 //     Oled oled{};
 //     gfx::MonoFrame<HW::OledDisplay<Oled>, gfx::MonoCrispTraits> renderer{HW::OledDisplay<Oled>{oled}};
-//     gfx::Text::draw(c, {4, 2}, HW::Sans::Lit<"Hello">, on, gfx::Anchor::TopLeft());
+//     gfx::Text::draw(c, {4, 2}, HW::Sans::lit<"Hello">, on, gfx::Anchor::topLeft());
 //
-// The geometry stays visible as HW::OledConfig::Width / Height / Address, which is what an
+// The geometry stays visible as HW::OledConfig::width / height / address, which is what an
 // example's layout constants and asserts are written against.
 #include "Board.hpp"
 #include "gfx/Display.hpp"
@@ -48,7 +48,7 @@ template<typename OledT>
 using OledDisplay = Kvasir::I2C::MonoPanelRef<OledT>;
 
 /// The one face the examples use: DejaVu Sans, 14 px, printable ASCII, checked into
-/// gfx/fonts. `Sans::Lit<"...">` is checked against it at compile time; `Sans::Line` is
+/// gfx/fonts. `Sans::lit<"...">` is checked against it at compile time; `Sans::Line` is
 /// composed at run time from checked fragments.
 using Sans = gfx::Typeface<mcufont::fonts::Sans14>;
 

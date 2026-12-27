@@ -47,7 +47,7 @@
   `CLEAN|DONE|ok=9|failed=0|skipped=1` F, `ok=8|...|skipped=2` P since step 9 (before ok=8 / ok=7), sanitize, 0 UB; 50
   resets each 50/50. Jump vs reset is told by an NVIC priority (reset to 0 by every reset), not RAM: `.noInit` survives
   every reset too, and a RAM-only tour marker took a flash after a halted run for a jump. Since 2026-10-10 each jump is
-  announced (`AnnouncedReset::announce(200)`): without, ~1 tour in 5 under a printer ended in stale lines and minutes
+  announced (`AnnouncedReset::announce(200ms)`): without, ~1 tour in 5 under a printer ended in stale lines and minutes
   of `resync` (RTT block re-init race, kvasir-printer); 13/13 F, 6/6 P after.
 - **129_core_reset_guard: a reset of core 0 alone made a clean boot** (2026-10-10, kvasir_work plans/logger_stability
   L19b; RP2040_ONLY, a new add_example option): `Kvasir::CoreResetGuard` in the Startup list, core 1 loading the SSI
@@ -127,13 +127,22 @@
   `external` (CHIP_RESET keeps HAD_RUN_LOW) and counts. `poke ... healthyRequest 1` resets the count. Mirror sectors 8
   and 7 from the flash end (clear of 15/107).
 
+- **228_net_warm_restart** (2026-12-03): a planned restart (`Guard::plannedReset()` + `Bootrom::reboot()`) keeps
+  the W5500's link: `Guard::report().verdict == planned` -> `W5500Raw::startWarm()` before the first poll. Ran on the
+  Pico 2 + W5500 board (build_pico2, sanitize, via the EDU): warm boots get the address at 1093 ms, the host's link
+  never goes down at them, 0 UB. Built P2, P2W (radio: no startWarm, cold every time) and P warning-free, four variants.
+- **244_sanitizer_report** (2026-12-24): three steps with undefined behaviour (shift, add, negate) in a sanitize image, each
+  one report, the run goes on; `kvasir_bench.py ub` ends with exit 3 on it **on purpose**. The two kinds that panic: 80, step
+  7. Built for the Pico 2 (clang), not on a board yet.
+
 ## Logging and the Util blocks
 
 - **118..121, rest of the aps handover** (2026-10-08, all F, sanitize, 0 UB): 118 `StaticFunction::publish` vs a 3 µs
   timer alarm (plain assignment tore 48 of 250k calls in clang, 31k of 200k in gcc; publish 0); 119 own black-box log
   backend with `kLevelFloor` (warn..crit one instantiation, -532 B; replays its records into RTT); 120
   `EngineFeatures::directOps` vs the table on the i2c bench's TCA9548A at 0x71 (leaves every channel closed); 121 a
-  J-Link per target (`add_example(... JLINK_PROBE / JLINK_IP)`, cache `EXAMPLES_OWN_JLINK_PROBE`; run with the F probe's
+  J-Link per target (`add_example(... JLINK_PROBE / JLINK_IP)`, cache `EXAMPLES_OWN_JLINK` - until 2026-12-06
+  `EXAMPLES_OWN_JLINK_PROBE`, its default the tree's J-Link of its first configure, frozen; run with the F probe's
   serial 53002821, then `cmake -U` back). 121 found two bugs: JLinkExe takes a QUOTED serial for a nickname (`USB
   "53002821"` fails; jlink.cmake quotes nicknames only now); kvasir_bench took the probe from the cache only (now reads
   the target's log command).

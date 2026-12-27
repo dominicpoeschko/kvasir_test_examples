@@ -38,7 +38,7 @@ flipped by the checker's test hook, then read as it is again. It judges itself: 
 ## Running it
 
 ```
-JLINK_PROBE=... python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 111_ram_image_check_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 111_ram_image_check_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash test_examples/build 111_ram_image_check_sanitize   # a RAM load
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for test_examples/build 111_ram_image_check_sanitize 'RAMIMAGE\|DONE'
 ```

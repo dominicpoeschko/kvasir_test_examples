@@ -8,7 +8,8 @@
 #                   CHIP_ROOT)`, so passing one builds a Pico against RP2350 headers)
 #   EXAMPLES_BOARD  feather_rp2350 (default), pico2_w5500, pico2_w, rp2350b, pico, pico_w
 #   GFX_ROOT             optional sibling, passed only when the checkout is there
-#   JLINK_PROBE     optional; WIFI_SSID / WIFI_PASSPHRASE are passed through when set
+#
+# Everything else is a CMake flag: -DJLINK_PROBE=<nickname or serial> or -DJLINK_IP=<address> for the board's J-Link.
 #
 #   scripts/configure.sh [BUILD_DIR] [CMAKE_FLAGS...]
 #   EXAMPLES_BOARD=pico scripts/configure.sh build_pico
@@ -37,8 +38,6 @@ pico | pico_w) ;; # no CHIP_ROOT on purpose, see the header
 *) args+=(-DCHIP_ROOT="${CHIP_ROOT}") ;;
 esac
 [ -f "${GFX_ROOT}/CMakeLists.txt" ] && args+=(-DGFX_ROOT="${GFX_ROOT}")
-[ -n "${JLINK_PROBE:-}" ] && args+=(-DJLINK_PROBE="${JLINK_PROBE}")
-[ -n "${WIFI_SSID:-}" ] && args+=(-DWIFI_SSID="${WIFI_SSID}" -DWIFI_PASSPHRASE="${WIFI_PASSPHRASE:-}")
 
 # Reconfigure only when the line changed: a cached tree with the same arguments is left alone.
 CONFIG_CACHE="${BUILD_DIR}/.cmake_config_cache"

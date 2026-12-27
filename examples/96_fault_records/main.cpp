@@ -322,7 +322,7 @@ int main() {
                        && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
     if(!tourBoot) {
         UC_LOG_I("96_fault_records: reset cause {}: the tour starts ({} steps)",
@@ -334,7 +334,7 @@ int main() {
         tour.failed              = 0;
         tour.skipped             = 0;
         tour.printerWasListening = 0;
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     } else {
         auto const k = tour.next - 1;
         if(check(steps[k], k, previous)) {

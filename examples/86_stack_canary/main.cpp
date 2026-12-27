@@ -94,7 +94,7 @@ int main() {
     // reboot) falls into the printer's reconnect, and on the RP2040 its DLL then "rescues" the chip
     // into the boot ROM's safe loop: wait until it listens again, or ~3 s (80_panic_reboot's way).
     if(!tourBoot || tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
 
     auto const k   = tour.boots;

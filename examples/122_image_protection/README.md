@@ -50,7 +50,10 @@ kvasir_bench.py poke build 122_image_protection_sanitize strayRequest 6 --confir
 **The MPU on with a probe attached** - refused by today's printer ("DHCSR is the probe's", 2026-10-21); instead stop
 the printer, leave the board ~15 s without a probe session and start the printer again: the next `IMGPROT|STATUS`
 shows `tour ok=2 fail=0` (run so on the Feather 2026-10-21). A printer that connects sets C_DEBUGEN again, and the
-next turn turns the MPU off.
+next turn turns the MPU off. Through a Kvasir probe the probe gives C_DEBUGEN back 0.5 s after its last client left
+(its page: `target.debug_held 0`), so a wait of a few seconds is enough; run with 15 s on the Pico 2 W 2026-12-06:
+`MPU on|debugger not attached`, both faults, then `tour ok=2 fail=0` with the printer back. With a printer attached
+the MPU stays off there, also behind `reset --line` (`tour ok=0`, as on a J-Link).
 
 The next `IMGPROT|STATUS` line (every 2 s) shows the counts.
 
@@ -92,9 +95,12 @@ The tour, after the DHCSR poke (each step a reboot; the boot report shows the re
 ```
 COREFAULT type(MemManageFault) forced(false) info(InstructionAccessViolation) ... PC=0x200796b4   (codeInData)
 the run before this one ended in a fault on core 0 ...: CFSR 0x00000082 HFSR 0x00000000 MMFAR 0x10001f90 ...
+  type(memManageFault) forced(false) info(dataAccessViolation) address(optional(0x10001f90))
 IMGPROT|TOUR|write into .text|cfsr=0x00000082|mmfar=0x10001f90|pc=0x1000261e|ok
 IMGPROT|STATUS|MPU off|debugger attached|...|tour ok=2 fail=0
 ```
+
+The boot report's `type(...)` line is newer than this run: it is written here from the CFSR shown.
 
 The RAM image's code is caught the same way: request 5 with the MPU on leaves CFSR 0x82 and MMFAR = its
 `codeTarget()` in `Kvasir::Fault::lastFault`, read with `peek --direct` after the reboot into flash.

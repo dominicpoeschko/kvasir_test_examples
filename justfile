@@ -36,13 +36,11 @@
 # them against the RP2350 package. The RP2350 boards must have it: the SDK has
 # no default for it. That asymmetry is the reason `chip_flag` exists below.
 #
-# The two radio boards take WIFI_SSID and WIFI_PASSPHRASE from the environment,
-# never from this file - credentials are not build flags. They are not needed to
-# COMPILE: CMakeLists.txt defaults both to "", which the examples read as "do not
-# join", so the radio boards build like any other. They are needed to RUN, so
-# `flash` and `cycle` refuse on a tree configured without them:
+# The network the two radio boards join is no build setting: it is in the board's
+# flash, stored once from a private file (README.md, "The radio's network"), and
+# every example flashed after that finds it there:
 #
-#   WIFI_SSID=... WIFI_PASSPHRASE=... just board=pico2w reconfigure
+#   just board=pico2w wifi-settings [FILE]
 #
 # `just` itself: `sudo pacman -S just` (or `cargo install just`).
 
@@ -72,7 +70,19 @@ chip_root_rp2040 := env('CHIP_ROOT_RP2040', tree / 'chip_rp2040')
 siblings := if kvasir_root != root / ".kvasir_sdk" { path_exists(if is_rp2040 == "yes" { chip_root_rp2040 } else { chip_root }) } else { "false" }
 gfx_root := env('GFX_ROOT', tree / 'gfx')
 
-probe := env('JLINK_PROBE', if sel == "pico" { "EDU" } else { "Base Black" })
+# Which J-Link the board is on: a nickname or a serial number. No default: a J-Link moves between boards, and a name kept
+# here writes the image to whatever board it is on now. Given once, the tree keeps it (_jlink).
+probe := ""
+
+# The board on a Kvasir debug probe instead of that J-Link: usb, usb:<serial>, net, net:<name or serial>,
+# host:<address>[:<port>], or jlink for the J-Link again (the SDK's KVASIR_DEBUG_PROBE; empty there = the J-Link).
+# The tree's cache is the record, this variable a wish: given (`just debug_probe=usb ... cycle`, `just ... set-probe usb`)
+# it is applied to the tree, new or not, and said; not given, the tree stays where it is - through `reconfigure` too.
+# flash, reset, log and cycle follow the tree.
+debug_probe := ""
+# What the tree's cache says, read before the call's first recipe runs (just evaluates assignments first): `clean`
+# takes the cache, and the configure behind it puts the tree on the same probe.
+tree_debug_probe := shell('sed -n "s/^KVASIR_DEBUG_PROBE:[A-Z]*=//p" "$1/CMakeCache.txt" 2>/dev/null || true', build_dir)
 
 # SWD clock in kHz for the board's J-Link, empty = the probe's maximum. The Pico's connects and resets are not
 # reliable at 4 MHz and above, so it runs at 2 MHz; the others run at the maximum.
@@ -88,8 +98,7 @@ boards_list := "feather pico2 pico2w rp2350b pico picow"
 sel := if board == "" { "feather" } else { board }
 
 # What build-all covers when no board is named: everything, both chip families
-# and both radio boards. Credentials are a run-time matter, not a build-time one
-# - see the note on WIFI_SSID at the top.
+# and both radio boards.
 default_boards := boards_list
 build_boards := if board == "" { default_boards } else { board }
 
@@ -135,7 +144,6 @@ board_flag := if sel == "feather" { "feather_rp2350" } \
 
 # RP2040 boards derive their own chip root - see the note at the top
 is_rp2040 := if sel == "pico" { "yes" } else if sel == "picow" { "yes" } else { "no" }
-needs_wifi := if sel == "pico2w" { "yes" } else if sel == "picow" { "yes" } else { "no" }
 
 # This list, with examples. `just` on its own.
 default:
@@ -165,10 +173,10 @@ boards:
     printf '  %-9s %-16s %s\n' board EXAMPLES_BOARD tree
     printf '  %-9s %-16s %s\n' feather feather_rp2350 build
     printf '  %-9s %-16s %s\n' pico2 pico2_w5500 build_pico2
-    printf '  %-9s %-16s %s  (needs WIFI_SSID/WIFI_PASSPHRASE)\n' pico2w pico2_w build_pico2w
+    printf '  %-9s %-16s %s  (radio: wifi-settings)\n' pico2w pico2_w build_pico2w
     printf '  %-9s %-16s %s  (RP2350B, 48 GPIOs)\n' rp2350b rp2350b build_rp2350b
     printf '  %-9s %-16s %s  (RP2040)\n' pico pico build_pico
-    printf '  %-9s %-16s %s  (RP2040, needs WIFI_SSID/WIFI_PASSPHRASE)\n' picow pico_w build_picow
+    printf '  %-9s %-16s %s  (RP2040, radio: wifi-settings)\n' picow pico_w build_picow
 
 # Every example name, from the add_example() calls
 examples:
@@ -192,7 +200,13 @@ configure: guard
         exit 1
     fi
     # build.ninja, not CMakeCache.txt: an interrupted configure leaves a cache and no build files.
-    if [ -f "{{ build_dir }}/build.ninja" ]; then exit 0; fi
+    if [ -f "{{ build_dir }}/build.ninja" ]; then
+        # A debug_probe= given for a tree that exists is applied, and said (Kvasir_SDK/tools/fw.py).
+        python3 -B "{{ fw }}" debug-probe --tree "{{ build_dir }}" --want '{{ debug_probe }}'
+        exit 0
+    fi
+    # The probe a new tree is on: debug_probe, else what the tree said before it was wiped (Kvasir_SDK/tools/fw.py).
+    debug_probe=$(python3 -B "{{ fw }}" debug-probe --first --tree "{{ build_dir }}" --want '{{ debug_probe }}' --before '{{ tree_debug_probe }}')
 
     args=()
     GFX_ROOT_PATH="{{ gfx_root }}"
@@ -206,21 +220,6 @@ configure: guard
         just --justfile "{{ self }}" chip-check
     else
         args+=(-DKVASIR_ROOT="{{ kvasir_root }}" -DCHIP_ROOT="{{ chip_root }}")
-    fi
-
-    # Credentials are NOT needed to compile: CMakeLists.txt:102-107 defaults both to
-    # "", which the examples read as "do not join". Refusing here is what used to
-    # keep the radio boards out of every build. They are needed to run, so the
-    # tree records what it was configured with and wifi-check (below) stops a
-    # flash onto a tree that cannot join anything.
-    if [ "{{ needs_wifi }}" = yes ]; then
-        if [ -n "${WIFI_SSID:-}" ]; then
-            args+=(-DWIFI_SSID="$WIFI_SSID" -DWIFI_PASSPHRASE="${WIFI_PASSPHRASE:-}")
-        else
-            echo "note: {{ sel }} configured without WIFI_SSID - it will build," >&2
-            echo "      but the firmware joins no network. To flash it:" >&2
-            echo "      WIFI_SSID=... WIFI_PASSPHRASE=... just board={{ sel }} reconfigure" >&2
-        fi
     fi
 
     # gfx is optional: CMakeLists.txt leaves out the examples that need it
@@ -240,6 +239,7 @@ configure: guard
         {{ compiler_flag }} \
         -DEXAMPLES_BOARD={{ board_flag }} \
         -DUSE_FORCE_FETCH=ON \
+        ${debug_probe:+-DKVASIR_DEBUG_PROBE="$debug_probe"} \
         {{ if probe == "" { "" } else { "-DJLINK_PROBE='" + probe + "'" } }} \
         -DSWD_SPEED={{ swd_speed }} \
         "${args[@]}"
@@ -255,21 +255,9 @@ chip-check:
             "run 'just repair' in the kvasir_work root" >&2; exit 1; }
     done
 
-# Refuse to flash a radio board whose tree was configured without credentials.
-# The cache is the record: configure is a no-op once the tree exists, so setting
-# WIFI_SSID afterwards changes nothing until `reconfigure`.
-[private]
-wifi-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [ "{{ needs_wifi }}" = yes ] || exit 0
-    cache="{{ build_dir }}/CMakeCache.txt"
-    [ -f "$cache" ] || exit 0
-    if [ -z "$(sed -n 's/^WIFI_SSID:STRING=//p' "$cache")" ]; then
-        echo "{{ sel }} was configured without WIFI_SSID: it would join no network." >&2
-        echo "  WIFI_SSID=... WIFI_PASSPHRASE=... just board={{ sel }} reconfigure" >&2
-        exit 1
-    fi
+# Put the tree on a Kvasir debug probe - usb, usb:<serial>, net, net:<name or serial>, host:<address>[:<port>] - or back on its J-Link (jlink); nothing is wiped
+set-probe where: configure
+    @python3 -B "{{ fw }}" debug-probe --tree "{{ build_dir }}" --want '{{ where }}' --report
 
 # Wipe the selected board's tree and configure it again
 reconfigure: clean configure
@@ -331,25 +319,47 @@ configure-all:
 # The board
 # ---------------------------------------------------------------------------
 
-# Flash one example and restart the log printer on it. The inner loop.
-cycle example variant=default_variant:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    just --justfile "{{ self }}" configure
-    just --justfile "{{ self }}" wifi-check
-    PROBE="{{ probe }}" BUILD_DIR="{{ build_dir }}" \
-        "{{ root }}/devcycle.sh" {{ example }} {{ variant }}
+# Which J-Link the board is on, asked before anything touches it (Kvasir_SDK/tools/fw.py): `just probe=<nickname or
+# serial> ...` puts the tree on it, and there it stays; no name anywhere is refused
+[private]
+_jlink: configure
+    @python3 -B "{{ fw }}" jlink --tree "{{ build_dir }}" --want '{{ probe }}'
 
-# Flush the printer and show one example's last N log lines
+# Flash one example and restart the log printer on it. The inner loop.
+cycle example variant=default_variant: _jlink
+    BUILD_DIR="{{ build_dir }}" "{{ root }}/devcycle.sh" {{ example }} {{ variant }}
+
+# Show one example's last N log lines
 readlog example lines="60":
     BUILD_DIR="{{ build_dir }}" "{{ root }}/readlog.sh" {{ example }} {{ lines }}
 
 # Build one example variant and write it to the board, printer untouched
-flash example variant=default_variant: configure wifi-check
+flash example variant=default_variant: _jlink
     cmake --build "{{ build_dir }}" --target flash_{{ example }}_{{ variant }}
 
+# Store the network a radio board joins in its flash, from a private file (default ~/.config/kvasir/wiznet_wifi.conf);
+# once per board, a flash of an example leaves it there. README.md, "The radio's network".
+# Store the network the radio examples join in the board's flash (board=pico2w or picow)
+wifi-settings file="": radio-board _jlink
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # the file's path (from where you are) is the tree's setting; what is in the file never is
+    if [ -n "{{ file }}" ]; then
+        credentials=$(cd "{{ invocation_directory() }}" && realpath -- "{{ file }}")
+        cmake -DEXAMPLES_WIFI_CREDENTIALS="$credentials" "{{ build_dir }}" >/dev/null
+    fi
+    cmake --build "{{ build_dir }}" --target flash_wifi_settings
+
+[private]
+radio-board:
+    #!/usr/bin/env bash
+    case "{{ sel }}" in
+        pico2w | picow) ;;
+        *) echo "{{ sel }} has no radio: just board=pico2w wifi-settings (or board=picow)" >&2; exit 1 ;;
+    esac
+
 # Reset the board through the probe
-reset: configure
+reset: _jlink
     cmake --build "{{ build_dir }}" --target reset
 
 # ---------------------------------------------------------------------------

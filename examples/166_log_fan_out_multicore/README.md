@@ -45,7 +45,10 @@ None. RP2040 and RP2350 boards (the trees that build 14_multicore).
 `166_log_fan_out_multicore_sanitize` under a printer: `ok=11|fail=0`, `kvasir_bench.py ub` = 0. The printer's
 channel column: 0/1 core 0 thread/ISR, 2/3 core 1 thread/ISR. How many records are lost depends on how fast the
 printer reads; sanitize runs of 2026-10-20: Feather RP2350 lost 535, 588, 522, 541 of 1000 (4 boots), Pico RP2040
-815, 806, 813 (3 boots). The numbers below are the Pico's first boot (185 burst lines arrived, 62 lost lines among them):
+815, 806, 813 (3 boots). Pico 2 W through a Kvasir probe (2026-12-07, 12 boots each): 459-484 with the probe's
+release image, 908-933 with its sanitize image (2026-12-12: 446-497 over 36 boots, 896-926 sanitize); the burst is over in 35-39 ms there (a record that is dropped costs
+no copy: the slower the reader, the shorter the burst). The check asks that some of the burst was kept, not that
+records were lost. The numbers below are the Pico's first boot (185 burst lines arrived, 62 lost lines among them):
 
 ```
 166_log_fan_out_multicore: core 1 running: true             ch 0
@@ -65,7 +68,7 @@ FANMC|BURST|core 1|... of 1000|...  (and more lost lines)   ch 2
 FANMC|BURST|done: counter 1000 of 1000, core 1 thread ring lost 815
 FANMC|CHECK|2|core 1 ran its burst|ok
 FANMC|CHECK|2|the counter got every burst record, the RTT backend's losses aside|ok
-FANMC|CHECK|2|core 1's thread ring lost records (a printer reading, 4 KiB)|ok
+FANMC|CHECK|2|core 1's thread ring (4 KiB) kept what a reader took of the burst|ok
 FANMC|CHECK|2|core 0's rings lost nothing|ok
 ⚠ 118 log records lost on this channel (ring full, or no debugger)   ch 2
 FANMC|BURST|core 1|after the burst                           ch 2

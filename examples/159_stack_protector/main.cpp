@@ -110,7 +110,7 @@ int main() {
         tour.ok     = 0;
         tour.failed = 0;
         // a printer's flash or reset may still be reconnecting: the first reboot must not fall into that
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     } else {
         auto const& s  = steps[tour.next - 1];
         bool const  ok = last && static_cast<Cause>(last->cause) == Cause::stackOverflow

@@ -57,7 +57,7 @@ constexpr auto workPeriod = 10ms;
 constexpr auto logPeriod  = 1s;
 
 // The profiler counts core cycles; as a duration they print with their unit. The core
-// clock is HW::ClockSpeed, so one cycle is 1 / ClockSpeed s.
+// clock is HW::clockSpeedValue, so one cycle is 1 / clockSpeedValue s.
 using Cycles = std::chrono::duration<std::uint32_t, std::ratio<1, HW::clockSpeedValue>>;
 
 // The work handler's loop runs 0 .. MaxWorkSteps - 1 iterations, one more each time, so its

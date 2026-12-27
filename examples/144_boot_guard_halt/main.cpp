@@ -226,7 +226,7 @@ int main() {
     tour.expect = 0;
     releaseHalt = 0;
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
 
     auto const& r     = Guard::report();
@@ -235,7 +235,7 @@ int main() {
                                   : Phase::start;
     switch(phase) {
     case Phase::start:
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         UC_LOG_I(
           "144_boot_guard_halt: the tour starts (limit {}, a gated watchdog of {} under a "
           "supervisor)",

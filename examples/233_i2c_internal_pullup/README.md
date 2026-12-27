@@ -5,12 +5,8 @@ The RP2350's internal pull-ups on SDA and SCL, for an I2C bus that has none of i
 
 ## What it shows
 
-- **The pad's `PUE` bit switches the internal pull-up on.** The I2C driver sets its two pins up without a pull, so the
-  example does it: `apply(set(Pad<HW::Pin::sda>::pue), ...)`.
-- **At boot, in `initStepPeripheryConfig`**: that Startup step runs after `initStepPinConfig`, where the driver sets its
-  pins up (and clears `PUE`).
-- **Once a loop turn, after `I2c::turn()`**: the driver's bus recovery sets the pins up again, without the pull. Set at
-  boot only, the pull-ups are gone after the first recovery, and a bus without others never works again.
+- **`internalPullUps = true`** in the I2C driver's config, here on top of the board's `HW::I2cConfig`. The driver then
+  sets SDA and SCL up with the pads' pull-ups on, and keeps them on through a bus recovery. The default is off.
 
 The internal pull-ups are weak: 32 to 86 kOhm at 3.3 V (RP2350 datasheet, Digital IO characteristics), where I2C
 usually has 2.2 to 10 kOhm. Hence 100 kHz here, and short wires only. The datasheet wants external ones too (12.2.1.3).

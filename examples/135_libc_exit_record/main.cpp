@@ -87,7 +87,7 @@ int main() {
         UC_LOG_I("LIBCEXIT|DONE|ok={}|failed={}", ok ? 1 : 0, ok ? 0 : 1);
     } else {
         // a printer's flash or reset may still be reconnecting: the reboot must not fall into that
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         UC_LOG_I(
           "LIBCEXIT|STEP|free() of a pointer the heap never handed out|expecting abort, detail "
           "255");

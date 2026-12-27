@@ -45,7 +45,7 @@ namespace {
 using namespace std::chrono_literals;
 using Chip = Kvasir::Flash::Chip;
 
-// the ninth sector from the flash's end (15, 107: the last two and the fifth; i2c_testing the fourth and third; 204,
+// the ninth sector from the flash's end (15, 107: the last two and the eleventh; i2c_testing the fourth and third; 204,
 // 206, 211 the sixth, seventh and eighth)
 constexpr std::uint32_t sector = HW::Board::flashBytes - 9 * Chip::sectorBytes;
 static_assert(sector % Chip::sectorBytes == 0,
@@ -81,7 +81,7 @@ void judge(bool             good,
 // the printer reads the whole image right after a reset or flash: no flash write until it is done (kvasir-chip-rp
 // flash-xip.md: a write into that read left the QMI stuck)
 void waitForPrinterRead() {
-    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3'000'000));
+    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3s));
     auto const until = Clock::now() + 500ms;
     while(Clock::now() < until) {}
 }

@@ -303,20 +303,20 @@ void checkEq(std::string_view name,
 
 // Lets the line before it leave, then (with a printer listening) gets the probe off the chip
 // before the reset (Kvasir_SDK Runtime/AnnouncedReset.hpp). A watchdog left to run out resets later
-// than the printer's default 1.5 s away: `stayAwayMs` covers it, or the RP2040 reset under a
+// than the printer's default 1.5 s away: `stayAway` covers it, or the RP2040 reset under a
 // reconnected printer ends in the Rescue DP.
-void beforeReset(std::uint32_t stayAwayMs = 0) {
+void beforeReset(std::chrono::milliseconds stayAway = {}) {
     auto const until = Clock::now() + 50ms;
     while(Clock::now() < until) {}
     tour.printerWasListening = Kvasir::AnnouncedReset::printerListening() ? 1U : 0U;
-    (void)Kvasir::AnnouncedReset::announce(stayAwayMs);
+    (void)Kvasir::AnnouncedReset::announce(stayAway);
 }
 
 // The boot after a reset a printer was told of: the printer is away for its pause, then
 // reconnects. The next step's reset must not fall into that reconnect (on the RP2040 the DLL then
 // "rescues" the chip), so wait until it listens again - or ~3 s, if it went for good.
 void awaitPrinterIfOneWasThere() {
-    if(tour.printerWasListening == 1U) { (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000); }
+    if(tour.printerWasListening == 1U) { (void)Kvasir::AnnouncedReset::waitForPrinter(3s); }
 }
 
 // Arm, feed once, note the time, then write the time since the feed into SCRATCH0 until the reset
@@ -667,8 +667,9 @@ int main() {
                 while(Clock::now() < until) {}
             } else {
                 // the printer stays away until the timeout has fired and the next boot runs
-                beforeReset(static_cast<std::uint32_t>(timeouts[step.timeout].timeoutNs / 1'000'000)
-                            + 1'000);
+                beforeReset(std::chrono::ceil<std::chrono::milliseconds>(
+                              std::chrono::nanoseconds{timeouts[step.timeout].timeoutNs})
+                            + 1s);
             }
             starve(step.timeout);
         }

@@ -13,12 +13,18 @@
 //     periods, mp-units quantities (an offset unit too), std::optional (nested as well), std::expected (void value
 //     too), std::variant (the same type twice), contiguous ranges of numbers (copied at once), ranges of structs,
 //     strings, optionals and ranges, std::array of each, maps and sets
-//   - the same bytes from Kvasir::StaticVector / StaticString / StaticMap / StaticSet here and from std::vector /
-//     std::string / std::map / std::set on the host: the tool compares each frame byte for byte with what it packs
+//   - the same bytes from Kvasir::StaticContainers (StaticVector / StaticString / StaticMap / StaticSet) here and
+//     from std::vector / std::string / std::map / std::set on the host: the tool compares each frame byte for byte
+//     with what it packs
 //   - what comes back is read on the board: the host's encoding of each case, behind noise and a damaged copy of the
 //     frame for some, and for the bool cases with bytes that are neither 0 nor 1 where a bool is read (each is true)
 //   - aglio::Packager with the SDK's CRC here and a bit-by-bit CRC there; every case's largest frame proven at
 //     compile time to fit (requireAlwaysFits)
+//   - a Hello that says which wire it speaks: aglio::Constant<"AGLI"> (a frame with other bytes there does not read
+//     as one) and aglio::shapeHashV of the whole wire, pinned in Wire.hpp, so a host built from another Wire.hpp or
+//     another aglio is told apart before the first case
+//   - the receive side on aglio::Inbox: bytes in at the back, frames out at the front, what is no frame dropped on the
+//     way; the frame sizes from Packager::packedSize
 //   - a protocol's logic kept free of the hardware (Device.hpp): the tool runs it against itself as a ctest
 #include "Board.hpp"
 #include "Device.hpp"
@@ -33,11 +39,8 @@
 #include <cstdint>
 #include <kvasir/Devices/USB/CdcAcm.hpp>
 #include <kvasir/StartUp/StartUp.hpp>
+#include <kvasir/Util/ContainerFamily.hpp>
 #include <kvasir/Util/Crc.hpp>
-#include <kvasir/Util/StaticMap.hpp>
-#include <kvasir/Util/StaticSet.hpp>
-#include <kvasir/Util/StaticString.hpp>
-#include <kvasir/Util/StaticVector.hpp>
 #include <span>
 #include <string_view>
 
@@ -67,20 +70,13 @@ using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
                                          Usb>;
 
 namespace {
-/// The board's containers: fixed capacity, no heap. The wire does not know the difference to the host's.
-struct StaticContainers {
-    template<typename T, std::size_t N>
-    using Vector = Kvasir::StaticVector<T, N>;
-    template<std::size_t N>
-    using String = Kvasir::StaticString<N>;
-    template<typename K, typename V, std::size_t N>
-    using Map = Kvasir::StaticMap<K, V, N>;
-    template<typename K, std::size_t N>
-    using Set = Kvasir::StaticSet<K, N>;
-};
+/// The board's containers: the SDK's family (fixed capacity, no heap); the wire does not know the host's are std.
+/// A type of this file's own, so every instantiation over it keeps internal linkage: naming Kvasir::StaticContainers
+/// directly made them linkonce and cost 120-144 B of .text.
+struct Containers : Kvasir::StaticContainers {};
 
 using Crc      = Kvasir::Crc::Calc<Kvasir::Crc::Crc16Ccitt<>>;
-using W        = AglioUsb::Wire<StaticContainers>;
+using W        = AglioUsb::Wire<Containers>;
 using Packager = aglio::Packager<AglioUsb::Protocol<Crc>>;
 
 // The host computes the same CRC with a loop of its own; both are held to the catalogue's check value.
@@ -98,7 +94,16 @@ static_assert(Crc::calc(checkInput) == 0x29B1,
 
 /// The board's report of a run, as log lines.
 struct Log {
-    static void started() { UC_LOG_I("AGLIOUSB|START|{} cases", AglioUsb::caseCount); }
+    static void started(std::uint64_t shape) {
+        UC_LOG_I("AGLIOUSB|START|{} cases|shape {:#x}", AglioUsb::caseCount, shape);
+    }
+
+    static void otherShape(std::uint64_t theirs,
+                           std::uint64_t own) {
+        UC_LOG_W("AGLIOUSB|HELLO|the host speaks shape {:#x}, this board {:#x}: no run",
+                 theirs,
+                 own);
+    }
 
     static void caseDone(std::uint16_t    number,
                          std::string_view name,
@@ -129,7 +134,7 @@ struct Log {
     }
 };
 
-using Device = AglioUsb::Device<StaticContainers, Crc, Log>;
+using Device = AglioUsb::Device<Containers, Crc, Log>;
 
 // Every case at its largest - every static vector full, every optional there, the widest alternative - fits one
 // frame, and one frame fits the buffers: a type that grew past either fails here, not as a refused pack on the board.

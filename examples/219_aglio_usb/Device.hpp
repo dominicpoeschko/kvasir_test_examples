@@ -8,16 +8,18 @@
 
 #include "Wire.hpp"
 
+#include <aglio/inbox.hpp>
+#include <aglio/packager.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <span>
 #include <variant>
 
 namespace AglioUsb {
 
 /// C: the container family. CrcCalc: the framing's CRC. Report: what the board says about a run -
-/// `started()`, `caseDone(number, name, bytesSent, good)`, `done(summary)`, `aborted(atCase)`, `dropped(bytes)`.
+/// `started(shape)`, `otherShape(theirs, own)`, `caseDone(number, name, bytesSent, good)`, `done(summary)`,
+/// `aborted(atCase)`, `dropped(bytes)`.
 template<typename C, typename CrcCalc, typename Report>
 struct Device {
     using W        = Wire<C>;
@@ -25,15 +27,22 @@ struct Device {
     template<std::size_t N>
     using Bytes = typename C::template Vector<std::byte, N>;
 
-    /// The largest frame either way, and room for one more behind it.
-    static constexpr std::size_t frameBytes   = 512;
-    static constexpr std::size_t receiveBytes = 2 * frameBytes;
+    static_assert(
+      W::shape == wireShape,
+      "Wire.hpp changed (or aglio's encoding): its shape is no longer the pinned wireShape");
 
-    /// A Hello and a Summary are of fixed size: the frame, the variant's index, the fields.
+    /// The largest frame either way, and what the receive side holds: one frame of the most the framing allows (an
+    /// Inbox that searches has to hold one - aglio checks it).
+    static constexpr std::size_t frameBytes   = 512;
+    static constexpr std::size_t receiveBytes = Packager::maxFrameSize;
+
+    /// A Hello and a Summary are of fixed size: the frame pack() writes for one.
     static constexpr std::size_t helloBytes
-      = Packager::frameOverhead + 1 + aglio::serializedSizeV<typename W::Hello, std::uint16_t>;
+      = Packager::packedSize(typename W::Frame{typename W::Hello{}});
     static constexpr std::size_t summaryBytes
-      = Packager::frameOverhead + 1 + aglio::serializedSizeV<typename W::Summary, std::uint16_t>;
+      = Packager::packedSize(typename W::Frame{typename W::Summary{}});
+    // start marker, length and header CRC (6), variant index, "AGLI", the u64 shape, body CRC (2)
+    static_assert(helloBytes == 6 + 1 + 4 + 8 + 2);
 
     [[nodiscard]] bool active() const { return running_; }
 
@@ -41,30 +50,18 @@ struct Device {
     template<typename Out>
     void feed(std::span<std::byte const> bytes,
               Out&&                      out) {
-        if(bytes.size() > receiveBytes - received_.size()) {
-            // more than two frames of something that is no frame: start over with what comes now
-            Report::dropped(received_.size());
-            received_.clear();
-        }
-        bytesReceived_ += static_cast<std::uint32_t>(bytes.size());
-        received_.insert(received_.end(), bytes.begin(), bytes.end());
-
-        while(true) {
-            typename W::Frame frame;
-            auto const        result = Packager::unpack(received_, frame);
-            if(!result) {
-                // nothing whole yet: drop what unpack ruled out, keep the rest for the next bytes
-                drop(result.error().consumed);
-                return;
+        while(!bytes.empty()) {
+            // the inbox takes what fits; once the frames in it are served there is room again
+            std::size_t const taken = inbox_.append(bytes);
+            bytes                   = bytes.subspan(taken);
+            bytesReceived_ += static_cast<std::uint32_t>(taken);
+            serve(out);
+            if(taken == 0) {
+                // full without a frame (cannot happen while it holds the longest frame the framing allows - the
+                // header refuses a longer one): give up on its front byte and search on behind it
+                Report::dropped(1);
+                inbox_.abandonFront();
             }
-            drop(result->consumed);
-
-            if(auto const* hello = std::get_if<typename W::Hello>(&frame)) {
-                if(hello->magic == helloMagic && hello->cases == caseCount) { start(out); }
-            } else if(auto const* echo = std::get_if<typename W::Case>(&frame)) {
-                if(running_) { judge(*echo, out); }
-            }
-            // a Summary is the board's to send: one that arrives is not answered
         }
     }
 
@@ -77,30 +74,49 @@ struct Device {
     }
 
 private:
-    Bytes<receiveBytes> received_{};
-    bool                running_{};
-    std::uint16_t       next_{};   // the case whose echo is awaited
-    std::uint16_t       ok_{};
-    std::uint16_t       fail_{};
-    std::uint32_t       bytesReceived_{};
-    std::uint32_t       bytesSent_{};
-    std::size_t         lastSent_{};
+    aglio::Inbox<Packager, Bytes<receiveBytes>> inbox_{};
+    bool                                        running_{};
+    std::uint16_t                               next_{};   // the case whose echo is awaited
+    std::uint16_t                               ok_{};
+    std::uint16_t                               fail_{};
+    std::uint32_t                               bytesReceived_{};
+    std::uint32_t                               bytesSent_{};
+    std::size_t                                 lastSent_{};
 
-    void drop(std::size_t count) {
-        received_.erase(received_.begin(),
-                        std::next(received_.begin(), static_cast<std::ptrdiff_t>(count)));
+    /// Every whole frame in the inbox; what is no frame aglio drops on its way.
+    template<typename Out>
+    void serve(Out&& out) {
+        while(true) {
+            typename W::Frame frame;
+            auto const        result = inbox_.unpack(frame);
+            if(!result) { return; }
+
+            if(auto const* hello = std::get_if<typename W::Hello>(&frame)) {
+                // its magic is checked by reading it: a frame with other bytes there was no Hello
+                if(hello->shape == W::shape) {
+                    start(inbox_.pending().size() - result->consumed, out);
+                } else {
+                    Report::otherShape(hello->shape, W::shape);
+                }
+            } else if(auto const* echo = std::get_if<typename W::Case>(&frame)) {
+                if(running_) { judge(*echo, out); }
+            }
+            // a Summary is the board's to send: one that arrives is not answered
+        }
     }
 
+    /// `behind`: the bytes that came after the Hello already.
     template<typename Out>
-    void start(Out&& out) {
+    void start(std::size_t behind,
+               Out&&       out) {
         running_ = true;
         next_    = 0;
         ok_      = 0;
         fail_    = 0;
         // counted from the Hello on: its own bytes and what already came behind it
-        bytesReceived_ = static_cast<std::uint32_t>(helloBytes + received_.size());
+        bytesReceived_ = static_cast<std::uint32_t>(helloBytes + behind);
         bytesSent_     = 0;
-        Report::started();
+        Report::started(W::shape);
         sendCase(out);
     }
 

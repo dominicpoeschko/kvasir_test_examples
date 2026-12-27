@@ -114,7 +114,7 @@ int main() {
                        && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
     if(!tourBoot) {
         UC_LOG_I("149_crash_record_format: reset cause {}: the tour starts ({} panics)",
@@ -126,7 +126,7 @@ int main() {
         tour.failed              = 0;
         tour.printerWasListening = 0;
         Example::panicsInAll.clear();
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     } else {
         // the panic of the boot before: Full's record (one, KVASIR_PANIC) and the format's own count
         auto const inAll = Example::panicsInAll.load().value_or(0);

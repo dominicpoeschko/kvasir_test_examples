@@ -45,7 +45,7 @@ On the Pico (RP2040, `build_pico`) the log is the same, `ok=5|fail=0`, with 0 UB
 
 ```
 B=test_examples/build T=148_spi_client_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 30 $B $T 'SPI_CLIENT\|DONE'
 python3 Kvasir_SDK/tools/kvasir_bench.py ub $B $T

@@ -85,7 +85,7 @@ From `kvasir_work`, the Feather on its probe (`build_pico` and the Pico's probe 
 
 ```
 B=test_examples/build T=87_control_filters_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 30 $B $T 'CONTROL\|DONE'
 ```

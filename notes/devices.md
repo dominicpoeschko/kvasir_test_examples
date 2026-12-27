@@ -1,4 +1,4 @@
-# Driver and library examples: kvasir_devices, aglio
+# Driver and library examples: kvasir_devices, aglio, the Kvasir probe
 
 ## SPI and display drivers
 
@@ -40,14 +40,23 @@
   re-reported every 60 s; MLD Report / Done never reach that port (the router forwards none of the board's MLD, its
   RS it does). A capture filter for MLD is `ip6[6] == 0` (Hop-by-Hop first): `icmp6` misses it. Echo to
   239.255.0.27 and ff12::27: 5/5 joined, 0/5 left; the first datagram of a burst counts as `refused` though its echo
-  arrives (parked behind ARP/ND: Udp.hpp `SendResult`). The example logs the SSID it joins (`wifi: joining ...`):
-  keep that line out of anything written down.
-  - **MLD on the PC's AP, the same day:** a scratch `build_pico2w` with `WIFI_SSID=kvasir-bench`
-    (`configure.sh` picks no generator: Makefiles, so `cmake --build`), sanitize image, `dumpcap -i wlan0 -f
+  arrives (parked behind ARP/ND: Udp.hpp `SendResult`). The driver logs the SSID it joins at debug level
+  (`cyw43: joining "..."`; the example's own line names none since 2026-12-22): keep that line out of anything written
+  down.
+  - **MLD on the PC's AP, the same day:** a scratch `build_pico2w` for `kvasir-bench` (then a build
+    option; now `flash_wifi_settings` with a file that names it) (`configure.sh` picks no generator: Makefiles, so `cmake --build`), sanitize image, `dumpcap -i wlan0 -f
     'igmp or (ip6 and ip6[6] == 0)'`. Per join: IGMPv2 Report to 239.255.0.27 and MLDv1 Report (ICMPv6 131) to
     ff12::27 for ff12::27. Per leave: IGMPv2 Leave to 224.0.0.2 and MLDv1 Done (132) to ff02::2 for ff12::27.
     30 s apart, as the log says. Each frame is captured twice, 25 us apart: the PC's AP relaying it to the BSS,
-    not a second send. The scratch tree went afterwards (its cache holds the PSK).
+    not a second send.
+- **243_net_shared_arena on the Pico 2 + W5500, 2026-12-25** (sanitize, `ub` 0, no fault): beside six connections nobody
+  reads the status port answered (6 of 40 blocks free) and a 1 MiB upload ran through; all blocks back when the silent
+  port let go; 12 uploads of 1 MiB all complete. Traps: (1) the PC's `nc` on the silent port ends 60 s after the board's
+  FIN, not with it - its window is shut, the FIN goes unnoticed, FIN-WAIT-2 runs out and the board resets; (2) one
+  upload is as slow as four together (sanitize 5.2 Mbit/s, release_log 10): the board's time per segment at 18.75 MHz
+  SPI, not a timer, though each acknowledgement came 33 ms after its segment - count the total over 1, 2, 4 uploads
+  before blaming the delayed ACK; (3) the PC has no mDNS resolver: `nc` by the address in the log, the name checked with
+  `wiznet_playground/scripts/mdns_query.py`.
 - **79's module in kvasir_devices' tests** (2026-10-21, refactor step 130): `test/display/spi_dcs_bus_test.cpp`'s
   `PackConfig` (240 x 135 landscape, window 40 / 53, inverted) is 79's Pimoroni Pico Display Pack (PIM543), offsets
   from Pimoroni's driver; `test/i2c/panel_test.cpp`'s "AMOLED board" cases (QMI8658, AXP2101, PCF85063A, ES8311) are
@@ -83,6 +92,12 @@
   compiler with `Kvasir::Crc::Calc`, three `static_assert`s (length and marker, unpacks, a flipped bit refused) and
   `AGLIO|CONSTEXPR` (same 21 B as packed on the board). Pico 2 W: sanitize `ok=33|fail=0`, 0 UB; release_log 1630
   cycles per pack + unpack (1628 with the aglio before that day's changes), sanitize 7215 (7870). Built warning-free, four variants, in build_pico2, build_pico and build_pico2w.
+- **116's stage-1 checks on the board** (2026-12-04): sanitize `ok=37|fail=0`, ub 0, the PREAMBLE schema 0x9894245cabf6b2f1 = the host's (gcc and clang; it moved from 0xc5672455bf1d9909 when aglio's shape hash stopped hashing char signedness). Run through the Kvasir probe, not Base Black (not on USB that day): kvasir_probe/notes/debuggers.md, last entry.
+- **116 after aglio's second-user items** (2026-12-04 afternoon): schema 0x9894245cabf6b2f1 -> 0xffd38671c61e8f4c
+  (SensorReport's `std::array<std::uint16_t, 4>` now hashes its count), equal to a host computation with gcc and clang;
+  sanitize `ok=37|fail=0`, ub 0; the inbox now shows `release()`. Through the Kvasir probe again: the printer's flash
+  got "the target kept the access waiting", the debuggers.md recovery (stop printer, OpenOCD RUN pulse, OpenOCD
+  `program`, printer again) worked first time.
 - **219_aglio_usb: aglio between the board and a PC over USB** (2026-11-13, dominic: "a test_examples binary that
   tests aglio on real hardware with all types it supports ... and a host tool that receives the bytes via usb"):
   `Wire.hpp` (25 cases, every type kind; the container family a template parameter - Kvasir static containers on the
@@ -100,6 +115,15 @@
 - **219 wipes what it read** (2026-11-16, `Usb::wipeReceived()` on CdcAcm, added for it): after every chunk; Pico 2 W
   sanitize 11 wipes, 25 refused (a packet waiting), `ok=25`, `HOST|PASS`, 0 UB; the receive queue read zero past
   head/tail through the printer afterwards.
+- **219 on aglio 0.3.7 (stage 3 of plans/kvasir_probe/AGLIO_ABSTRACTION.md, 2026-12-04, uncommitted)**: `Hello{aglio::Constant<"AGLI">, u64 shape}` (Hello frame 15 -> 21 B, a run 1416 -> 1422 B received),
+  `Wire<C>::shape = shapeHashV<u16, Frame>` pinned as `wireShape 0x27c3ad283613ddbc` (board libc++/static family and
+  host libstdc++/std family, gcc + clang, compile only with it); both ends on `aglio::Inbox::unpack`, the board's
+  inbox = `Packager::maxFrameSize` (unpack's compile check), Hello/Summary sizes `Packager::packedSize`. The loopback
+  ctest now also feeds an "AGLX" Hello and one of another shape (fails if either starts a run; mutant checked).
+  .text release_log / sanitize: Pico 2 W 46476 -> 46420 / 73188 -> 73252, Pico 48064 -> 47908 / 75640 -> 75780.
+  **Ran on the Pico 2 W the same day** (sanitize, twice): `ok=25`, `HOST|PASS`, 1422 B, START `shape
+  0x27c3ad283613ddbc`, 0 UB. As the Pico 2 W is the kvasir_probe's target: OpenOCD `program ... verify reset exit`
+  over the probe's CMSIS-DAP USB, a printer `--backend probe` from the target's `.printer_args` (no `--probe`).
 - **223_i2c_ina238_or_228** (2026-11-16): `Chips::Ina238Or228` + the Timing's ADC_CONFIG knobs; no INA238/INA228 on the
   bench, so its run only shows it boots (the Pico 2 W's I2C0 header read SDA/SCL low there).
 
@@ -132,3 +156,45 @@
   pad's pulls, nothing pulls the line up): the bus sees a presence pulse and reads all zeros - judge presence by Read
   ROM's family code 28h, not by the pulse. Max31820's `retryDelay = 5ms` keeps a pulled-up bus without a sensor (no pulse)
   busy enough for the masked numbers.
+
+## The Kvasir probe and its libraries (2026-12-05)
+
+The bench: the Pico 2 W on the debug wire of the Kvasir probe (kvasir_probe: Pico 2 + W5500, 10.42.0.137, its own log on
+the `EDU` J-Link printer); a printer for any example through the probe: `scripts/probe_printer.sh start build_pico2w
+<target> ../kvasir_probe/build/clang/uc_log_build/uc_log_printer --host 10.42.0.137` (or `--usb_probe any`), then
+kvasir_bench as usual. Stop the 116 printer first (one printer per board); put 116 back at the end
+(`plans/kvasir_probe/stall/evidence/restart_printer.sh` + `kvasir_bench flash`).
+
+- **229_probe_line_numbers** (2026-12-05): `LINES|<n>` every 500 µs; host/bench.sh = flash, SIGKILL the printer + a
+  new one on its log dir (the place file) AWAY s later, flash again, USB, TCP; host/check_lines.py: every line once per
+  boot, a gap only where the printer's status log says the target dropped it. **At 2000 lines/s the first kill lost
+  3639 lines, all counted** (the probe did not read for a killed printer); since the probe reads on into its place
+  (plans/kvasir_probe/RTT_WHILE_AWAY.md): 0 lost away ~2.4 s, counted gaps from ~3 s on (README table). bench.sh
+  takes the printer by absolute path (it starts it from the tree: a relative one "ended at once") and stops its own
+  printer at its start and end (one left by a run before made step 1 fail). The printer does not say which transport
+  it used: the probe's own log does (`usb: a client open=true ...`).
+- **230_probe_profile** (2026-12-05): two `[[gnu::noinline]]` spins at 70 % / 20 % of a 10 ms frame, measured by the
+  image (PROFILE|SHARE in permille); host/check_profile.py runs `kvasir_bench profile` and holds the "-- self" shares
+  against it (-5 / +2 points). Through the probe: 68.8 / 20.1 % against 70.3 / 20.2, ~35 000 samples/s, ub 0. **A spin
+  that looks at SysTickClock every 64 steps loses 15 points to `SystickClockBase<>::now()` in sanitize** (not inlined):
+  every 1024 steps. Not run through a J-Link (no Base Black on USB, the EDU is the probe board's).
+  **A wait done by the probe** (2026-12-24): `ProfileReport::count` goes up every 5 s, host/check_wait.py asks `peek ...
+  --until changed` twice and holds the two moments against 5 s (its verdict: ctest `check_wait_self_test`). Not on a board yet.
+- **231_usb_bulk_sessions** (2026-12-05): SimpleBulk framed + a mixin without an interface for vendor open / close /
+  alive / done (0x41 to interface 0, open's wValue = the host's session number), newSession() at open, halt() after 1 s
+  unheard; host tool `usb_sessions_host` (tests/, libusb-1.0 via pkg-config, not built without it; no ctest).
+  2e8a:000a: the bench's uucp udev rule opens it. Pico 2 W sanitize: HOST|PASS, DONE ok=4, ub 0; **the mutant without
+  newSession() fails step 3** ("Ping x/0 answered by Pong y/50"). The Pico 2 W's USB is on the host while it sits
+  behind the probe.
+- **232_swd_flash_writer** (2026-12-05): PioSwd (PIO1, DMA 2/3, GP0/1, GP2 RUN left an input) + Dap with a clock +
+  MemAp + CortexM + Rp2350::FlashWriter: one sector of the other chip (0x101EF000) written, found held, read back,
+  timed; `swdFlashResult` in RAM for a reader that cannot decode the log. Built for every tree. **Ran on the probe board
+  itself** (build_pico2, sanitize): ok=8, open 26.6 ms, program 80.7 ms, held 6.5 ms, read back 6.3 ms, 3 DMA copies,
+  ub 0; the Pico 2 W's sector then read through the probe = run 1's pattern. How the probe survived it: the probe's
+  first 64 KiB read twice through the EDU printer, the example in and the saved bytes out by swapping that printer's
+  `--hex_file` for one `flash` each, read back equal (kvasir_probe/notes/updates.md). Its log is not decoded there (the
+  EDU printer has the probe's strings): the record was read with the printer's `read`.
+- **234_i2s_codec_es8311** (2026-12-14): an ES8311 codec as I2S master, 24 kHz, muted and
+  unmuted every 2 s. LRCK (GPIO11) is below BCLK (GPIO12), which `Pio::I2sOut` refuses, so the example has its own
+  slave program with the two pins swapped. A `Kvasir::I2C::Device` in main needs its own `turn()`: the `MainLoop` hook
+  turns the bus only. Built, not run: no such board on a probe.

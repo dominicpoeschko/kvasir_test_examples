@@ -146,14 +146,14 @@ int main() {
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
 
     auto const& r     = Guard::report();
     auto const  phase = tourBoot ? static_cast<Phase>(tour.phase) : Phase::start;
     switch(phase) {
     case Phase::start:
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         UC_LOG_I("97_boot_loop_guard: the tour starts (limit {}, healthy after {})",
                  GuardConfig::limit,
                  GuardConfig::healthyAfter);
@@ -193,14 +193,14 @@ int main() {
         next(Phase::hang);
         // a reset nobody calls reboot() for: the printer must stay off the chip through it (on the RP2040 a probe
         // access while it reboots parks core 0 in the boot ROM) - the watchdog's 500 ms plus the boot after it
-        (void)Kvasir::AnnouncedReset::announce(1'500);
+        (void)Kvasir::AnnouncedReset::announce(1'500ms);
         HangWatchdog::arm();
         while(true) {}   // never fed: a hang
     case Phase::hang:
         judge(r.verdict == BG::Verdict::failure && r.state.consecutive == 1 && r.state.total == 4,
               "watchdog hang counted");
         next(Phase::hang2);
-        (void)Kvasir::AnnouncedReset::announce(1'500);
+        (void)Kvasir::AnnouncedReset::announce(1'500ms);
         HangWatchdog::arm();
         while(true) {}   // the same hang again: a watchdog boot loop
     case Phase::hang2:

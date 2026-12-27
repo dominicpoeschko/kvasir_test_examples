@@ -80,6 +80,7 @@ TEST|AFTER|3|Panic.CheckFailed|pass|asExpected|panic=true|cause=checkFailed|pc=0
 TEST|RESET|4|Fault.BusLoad|expecting fault
 boot: test_examples(...) reset cause: watchdogTimer
 the run before this one ended in a fault on core 0 (...): CFSR 0x00008200 HFSR 0x00000000 MMFAR 0xf0000000 BFAR 0xf0000000
+  type(busFault) forced(false) info(preciseDataAccessError) address(optional(0xf0000000))
 the run before this one ended in a panic: fault, PC=0x10002c75, detail 5, ...
 TEST|AFTER|4|Fault.BusLoad|pass|asExpected|panic=true|cause=fault|pc=0x10002c75|fault=true|watchdog=true
 TEST|RESET|5|Watchdog.Fires|expecting watchdog
@@ -90,6 +91,8 @@ TEST|PASS|6|Memcpy.OneKib|366us
 TEST|PASS|7|Dwt.Counts|35us
 TEST|DONE|pass=7|fail=0|skip=1|boots=4|seq=0
 ```
+
+The boot report's `type(...)` line is newer than this run: it is written here from the CFSR shown.
 
 `watchdog=true` after the panic and the fault: the RP2350's boot-ROM reboot is a watchdog timeout too; a watchdog
 test passes only without a record. On the Pico (`build_pico`): the panic and fault boots read `watchdogForce`, the

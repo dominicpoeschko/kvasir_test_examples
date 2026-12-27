@@ -94,11 +94,15 @@ extern std::uint32_t volatile xgRequest;
 extern std::uint32_t volatile xgTable;
 extern std::uint32_t volatile xgBoots;
 extern std::uint32_t volatile xgArmedAtReset;
+extern std::uint32_t volatile xgMagic;
 [[gnu::used, gnu::section(".noInit.xgJunk")]] XgJunk volatile xgJunk;
 // the boot before's record, as this boot found it (xgJunk is cleared for this boot's core 1)
 [[gnu::used, gnu::section(".noInit.xgLast")]] XgJunk volatile xgLast;
 [[gnu::used, gnu::section(".noInit.xgBoots")]] std::uint32_t volatile xgBoots;
 [[gnu::used, gnu::section(".noInit.xgArmedAtReset")]] std::uint32_t volatile xgArmedAtReset;
+// the .noInit words above hold a record only behind this boot's own word: a reset that cleared or scrambled SRAM
+// (power-on, the RUN pin) leaves them random - the boot then starts with an empty record and boot 1
+[[gnu::used, gnu::section(".noInit.xgMagic")]] std::uint32_t volatile xgMagic;
 [[gnu::used]] std::uint32_t volatile xgRequest;
 // the table's address for core 1's RAM loop: a constant would put a flash literal into it
 [[gnu::used]] std::uint32_t volatile xgTable;
@@ -151,6 +155,19 @@ bool guardArmed() { return Kvasir::CoreResetGuard::armed(); }
 }   // namespace
 
 void TakeRecord::runtimeInit() {
+    constexpr std::uint32_t magic = 0x7C61'B007U;
+    if(xgMagic != magic) {
+        xgJunk.count    = 0;
+        xgJunk.address  = 0;
+        xgJunk.got      = 0;
+        xgJunk.expected = 0;
+        xgJunk.at       = 0;
+        xgJunk.alive    = 0;
+        xgJunk.rounds   = 0;
+        xgBoots         = 0;
+        xgArmedAtReset  = 2;
+        xgMagic         = magic;
+    }
     xgLast.count    = xgJunk.count;
     xgLast.address  = xgJunk.address;
     xgLast.got      = xgJunk.got;

@@ -23,8 +23,11 @@ with `add_example(174_log_switches LOG_REFLECTED_STRUCTS OFF)`.
   plain type that exists without the log.
 - **What OFF costs and forbids.** With `LOG_REFLECTED_STRUCTS OFF` the log variants parse no aglio/glaze (on
   02_hello_log's TU: 34.8 G -> 32.6 G instructions). A reflectable struct then has no formatter:
-  `UC_LOG_I("{}", sample)` fails with "implicit instantiation of undefined template `remote_fmt::formatter<Sample>`" -
-  log its fields, as the round line does, or build with ON.
+  `UC_LOG_I("{}", sample)` fails with "(anonymous namespace)::Sample has no remote_fmt::formatter, so it cannot be
+  logged: set LOG_REFLECTED_STRUCTS ON in kvasir_executable_variants() (UC_LOG_USE_AGLIO=1), which logs a struct by its
+  members if it is declared outside functions and unnamed namespaces, or specialize remote_fmt::formatter<...>". ON
+  alone would not help this one: `Sample` would have to leave its unnamed namespace too (clang reads the members only of
+  a type with linkage). The third way is this example's: log its fields, as the round line does.
 
 ## Wiring
 

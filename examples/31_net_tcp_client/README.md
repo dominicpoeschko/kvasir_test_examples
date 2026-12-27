@@ -42,4 +42,5 @@ kvasir-example line 2 uptime 14 temp 27.4
 ```
 
 Anything typed there is logged by the board as `tcp client: 6 bytes from the peer: hello`.
-Without a listener: `tcp client: connection (refused), next try in 2000ms`.
+Without a listener: `tcp client: connection failed (refused), next try in 2000ms`. Before the board has an address:
+`tcp client: no address to connect from (...)`, and the same retry.

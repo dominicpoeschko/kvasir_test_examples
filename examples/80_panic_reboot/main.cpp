@@ -266,7 +266,7 @@ int main() {
     // next panic must not fall into that reconnect (on the RP2040 the DLL then "rescues" the
     // chip), so wait until it listens again - or ~3 s, if it went for good.
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
     if(!tourBoot) {
         UC_LOG_I("80_panic_reboot: reset cause {}: the tour starts ({} steps)",
@@ -281,7 +281,7 @@ int main() {
         // This boot may be one a printer's flash or reset started, and its J-Link is still
         // reconnecting: step 0's reset must not fall into that either. Up to 3 s for it to listen
         // (no printer: the tour starts 3 s later).
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     } else {
         // The boot after step k-1's panic: does the record name the cause it set off?
         auto const& s = steps[tour.next - 1];

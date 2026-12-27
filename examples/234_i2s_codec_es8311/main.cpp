@@ -51,19 +51,11 @@ struct I2cConfig {
     static constexpr auto sclPinLocation = Pin::Scl{};
     static constexpr auto baudRate       = 100'000;   // slow: a weak pull-up makes slow edges
     static constexpr auto isrPriority    = 3;
+    // the chip's own pull-ups on SDA and SCL, for a board without its own (233_i2c_internal_pullup)
+    static constexpr bool internalPullUps = true;
 };
 
 using I2c = Kvasir::I2C::I2CBehaviorQueued<I2cConfig, Clock, 4, 16>;
-
-// The chip's internal pull-ups on SDA and SCL, for a board without its own (233_i2c_internal_pullup).
-template<typename P>
-using Pad = Kvasir::Peripheral::PADS_BANK0::Registers<>::GPIO<Kvasir::Io::pinNumber(P{})>::PAD;
-
-constexpr auto enablePullUps = list(set(Pad<Pin::Sda>::pue), set(Pad<Pin::Scl>::pue));
-
-struct I2cPullUps {
-    static constexpr auto initStepPeripheryConfig = enablePullUps;
-};
 
 // The codec makes BCLK and LRCK from MCLK. No sampleRate given: MCLK / 256 = 24 kHz.
 struct CodecConfig : Kvasir::I2C::Chips::Es8311Config {
@@ -173,7 +165,6 @@ using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
                                          HW::LedPinConfig,
                                          Mclk,
                                          I2c,
-                                         I2cPullUps,
                                          Dma,
                                          I2s>;
 
@@ -196,7 +187,6 @@ int main() {
 
     while(true) {
         Startup::run<Kvasir::Hook::MainLoop>();   // the I2C bus, StackProtector
-        apply(enablePullUps);                     // a bus recovery in there switches them off
         codec.turn();   // the codec is an object of main's: its turn is main's to call
 
         if(toggleMute.due()) {

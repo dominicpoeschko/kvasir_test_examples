@@ -400,7 +400,13 @@ template<auto Params>
                                           .sniff = true}>(std::bit_cast<std::uint32_t>(&word),
                                                           std::bit_cast<std::uint32_t>(data.data()),
                                                           data.size() / 4U);
-    while(!Dma::ready<Dma::Channel::ch0>()) {}
+    // BUSY, not ready(): a bus error ends the transfer too, and such a channel is never ready
+    while(Dma::channelState<Dma::Channel::ch0>().busy) {}
+    if(Dma::busError<Dma::Channel::ch0>()) {
+        // none here; it would be 0, as in sniffBytes(), and the next transfer runs again
+        static_cast<void>(Dma::abort<Dma::Channel::ch0>());
+        return 0U;
+    }
     return Kvasir::DmaCrc::sniffResult<s, Dma>();
 }
 

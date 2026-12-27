@@ -1,7 +1,7 @@
 # 90_announced_reset
 
 The handshake that keeps a log printer off the chip while the firmware resets itself
-(`Kvasir_SDK/src/kvasir/Runtime/AnnouncedReset.hpp`, the printer's side in uc_log `JLinkRttReader.hpp`),
+(`Kvasir_SDK/src/kvasir/Runtime/AnnouncedReset.hpp`, the printer's side in uc_log `RttReader.hpp`),
 checked from the firmware's side across the resets it makes. A tour over boots like 80 and 89: each
 boot judges the step before it, then sets off the next.
 
@@ -10,7 +10,7 @@ boot judges the step before it, then sets off the next.
 - **`AnnouncedReset::announce()`**: with a printer listening it returns `acknowledged` once the
   printer has let go of the chip; the reset follows at once. Without one it returns `notArmed` at
   once and costs nothing.
-- **`announce(stayAwayMs)`**: a reset that comes later than the printer's default 1.5 s pause - a
+- **`announce(stayAway)`**: a reset that comes later than the printer's default 1.5 s pause - a
   watchdog left to run out - asks for longer. The time rides in the upper half of the `request` word
   (100 ms units, `nextRequest`; 0 asks for the default); the printer acks the whole word.
 - **`printerListening()` / `waitForPrinter()`**: after the reset the printer reconnects and arms the
@@ -22,8 +22,8 @@ boot judges the step before it, then sets off the next.
 | step | announce | reset | printer away, from the next boot's start |
 |---|---|---|---|
 | 0 `default_pause` | `announce()` | CTRL.TRIGGER at once | 1.0 .. 4.0 s (1.5 s pause - grace + reconnect; Feather 1.29 s) |
-| 1 `stay_away_4s` | `announce(4000)` | CTRL.TRIGGER at once | 3.5 .. 6.5 s (Feather 3.76 s) |
-| 2 `watchdog_after_4s` | `announce(4000)` | a 2 s watchdog left to run out | 1.5 .. 4.5 s (4 s - grace - 2 s + reconnect; Feather 1.77 s) |
+| 1 `stay_away_4s` | `announce(4s)` | CTRL.TRIGGER at once | 3.5 .. 6.5 s (Feather 3.76 s) |
+| 2 `watchdog_after_4s` | `announce(4s)` | a 2 s watchdog left to run out | 1.5 .. 4.5 s (4 s - grace - 2 s + reconnect; Feather 1.77 s) |
 
 Each judged step also checks the announcement was acknowledged, the printer is back, and the reset
 cause (`watchdog_force` for the trigger, `watchdog_timer` for the timeout). The first boot checks
@@ -33,7 +33,7 @@ while it is away would go with the next reset's ring.
 ## Running it
 
 ```
-JLINK_PROBE=... python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 90_announced_reset_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 90_announced_reset_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash test_examples/build 90_announced_reset_sanitize
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for test_examples/build 90_announced_reset_sanitize 'ANNOUNCE.DONE' --timeout 60
 python3 Kvasir_SDK/tools/kvasir_bench.py messages test_examples/build 90_announced_reset_sanitize --grep 'announced'

@@ -50,8 +50,8 @@ using Op           = Kvasir::Flash::OpInFlight;
 using WatchdogCtrl = Kvasir::Peripheral::WATCHDOG::Registers<>::CTRL;
 using WatchdogLoad = Kvasir::Peripheral::WATCHDOG::Registers<>::LOAD;
 
-// the eighth sector from the flash's end (15, 107: the last two; the fifth; i2c_testing the fourth and third; 204 the
-// sixth; 206 the seventh)
+// the eighth sector from the flash's end (15, 107: the last two; the eleventh; i2c_testing the fourth and third; 204
+// the sixth; 206 the seventh)
 constexpr std::uint32_t sector = HW::Board::flashBytes - 8 * Kvasir::Flash::sectorSize;
 
 struct Tour {
@@ -81,7 +81,7 @@ void judge(bool             good,
 // the printer reads the whole image right after a reset or flash: no flash write until it is done (kvasir-chip-rp
 // flash-xip.md: a write into that read left the QMI stuck)
 void waitForPrinterRead() {
-    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3'000'000));
+    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3s));
     auto const until = Clock::now() + 500ms;
     while(Clock::now() < until) {}
 }
@@ -170,7 +170,7 @@ void buyKeepsTheWatchdog() {
 
     tour.step = 1;
     waitForPrinterRead();
-    static_cast<void>(Kvasir::AnnouncedReset::announce(2'000));
+    static_cast<void>(Kvasir::AnnouncedReset::announce(2s));
     {
         Kvasir::Core::IrqGuard const guard{};
         apply(write(WatchdogLoad::load, biteUs));   // the RP2350's watchdog counts once a 1 us tick
@@ -218,7 +218,7 @@ void buyKeepsTheWatchdog() {
     erase();   // the interrupted erase left the sector half done: a whole one
     tour.step = 2;
     waitForPrinterRead();
-    static_cast<void>(Kvasir::AnnouncedReset::announce(2'000));
+    static_cast<void>(Kvasir::AnnouncedReset::announce(2s));
     Kvasir::Chip::reboot();
 }
 

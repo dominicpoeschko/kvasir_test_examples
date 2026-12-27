@@ -75,7 +75,7 @@ Pico (RP2040), the same image: 17 156 bytes in 2 segments, software pass 13 844 
 
 ```
 B=test_examples/build T=102_flash_selfcheck_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 40 $B $T 'IMAGE\|DONE'
 python3 Kvasir_SDK/tools/kvasir_bench.py messages $B $T --grep 'firmware matches'   # == IMAGE|PRINTER|build

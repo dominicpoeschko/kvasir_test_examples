@@ -63,6 +63,41 @@ uc_log_log_stress_check build/rtt_log/128_log_stress_sanitize/*.rttlog   # ANOMA
 kvasir_bench.py ub build 128_log_stress_sanitize
 ```
 
+Read through a Kvasir probe (the printer's `--host` / `--usb_probe`), the probe says how fast it reads: its page
+(`http://<probe>/`) counts `rtt.passes` (passes of its RTT pump), `rtt.capped_passes` (those that left a ring
+holding more than the pass took), `rtt.bytes` and `loop.turns` since its start. Two pages a few seconds apart,
+divided by the difference of `probe.uptime_us`, give passes, bytes and turns a second: with the flood running
+bytes a second is what the probe can carry; on a quiet log passes a second is how often it looks at the rings. A
+turn has as many passes as carried log, so passes and turns differ under load. `rtt.passes_by_time` counts the
+passes their time bound or buffer ended while a ring still gave, `rtt.lists` / `rtt.lists_ended` the lists of
+accesses a pass goes out as and those the target ended early (a WAIT: carried on one access at a time), and
+`target.swclk_khz` is the debug clock the numbers were taken at. When the flood loses records although the probe
+could carry them, the page says whether a reader held the probe back: `rtt.held_back` counts the turns in which a
+pass was due and the probe's stream had no room (its clients had not acknowledged what it holds),
+`stream.held_bytes` is what it holds unacknowledged now (of 64 KiB), and `stream.blocks_lost` and
+`stream.events_lost` are what the probe had to tell and could not (0 on a probe that lost nothing).
+`stream.orphaned_bytes` is what a place still held unacknowledged when the probe dropped it: lost for a printer
+that was killed and did not come back in time, not for one that flashed (it closes its old place for good and had
+those bytes: up to 60 kB a flash).
+
+Paced and lossless through a Kvasir probe on the Pico 2 W (2026-12-07; `128_log_stress_release_log`, three runs of
+6 s a rate, the stress checker over the logs; the J-Link's rows on the Feather: 431 and 340 KB/s):
+
+| ring | probe image | TCP | USB |
+|---|---|---|---|
+| 16 KiB, core 0's thread (request 7) | release | 762-764 KB/s (20 000 records a second) | 577-578 KB/s (15 000) |
+| 4 KiB, a timer interrupt (request 8) | release | 913-915 KB/s (40 000) | 380-383 KB/s (12 000) |
+| 16 KiB | sanitize | 75-77 KB/s (2 000) | 76 KB/s (2 000) |
+| 4 KiB | sanitize | 74 KB/s (2 000) | 73-74 KB/s (2 000) |
+
+Each cell is the highest rate tried at which three of three runs lost nothing; 2026-12-12 (the release image of
+that day, plans/kvasir_probe/THROUGHPUT.md): TCP 1487-1501 KB/s (40 000) on the 16 KiB ring and 895-897 KB/s (40 000)
+on the 4 KiB ring, USB 553-563 KB/s (15 000, 36 of 36 runs at 10 000-15 000 lossless) on the 16 KiB ring; the 4 KiB
+ring over USB lost records at 12 000 and 15 000 in some runs of every set (6-146; the probe's `rtt.held_back` beside
+each: its USB client acknowledged too late), 315-327 KB/s (10 000) lossless in 14 of 15. the release image carries about
+1.5 MB/s over TCP and 0.77 MB/s over USB when the target writes more than that, the sanitize image 0.22 and
+0.15 MB/s.
+
 ## Expected log
 
 ```
@@ -76,3 +111,11 @@ LS|QUIET|<boot>
 ```
 
 The checker's summary ends in `anomalies=0`. Any anomaly is a bug in the log path (or in the checker), never noise.
+
+A loss can be announced right in front of `LS|TOTAL|0`: producer 0's last records were the lost ones, so the ring's
+next record - the TOTAL line - carries it. It is that boot's loss and the checker counts it there (until 2026-12-07 it
+was left for the next boot and the quiesced boot failed its accounting by exactly that many). Behind request 14 (an
+announced boot-ROM reboot two seconds later) while core 1 floods, the printer's drain can outlast the firmware's
+wait for the answer; the printer then says "the target announced a reset and did it while the printer drained its
+rings ... nothing written into the new boot" and reads the new boot behind the pause (before that fix it cleared the
+new boot's RTT id: "no RTT control block the probe can read", the boot passed unread).

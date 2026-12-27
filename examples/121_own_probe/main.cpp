@@ -1,8 +1,8 @@
 // 121_own_probe: an image whose flash and log targets reach a J-Link of their own, not the one the build tree
 // names. Nothing in the firmware is special - the feature is the build's: target_configure_kvasir(<target>
 // JLINK_PROBE <nickname or serial> | JLINK_IP <address>) in Kvasir_SDK cmake/util.cmake, here through
-// add_example(121_own_probe JLINK_PROBE ... JLINK_IP ...) and the cache variables EXAMPLES_OWN_JLINK_PROBE /
-// EXAMPLES_OWN_JLINK_IP of test_examples' CMakeLists.txt.
+// add_example(121_own_probe JLINK_PROBE ... JLINK_IP ...) and the cache variables EXAMPLES_OWN_JLINK /
+// EXAMPLES_OWN_JLINK_IP of test_examples' CMakeLists.txt (both empty: the tree's probe).
 //
 // What it shows
 //   - one tree, several boards, each on its own probe: the target's KVASIR_JLINK_PROBE / KVASIR_JLINK_IP

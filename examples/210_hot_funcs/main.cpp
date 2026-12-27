@@ -1,15 +1,17 @@
-// 210_hot_funcs: [[KVASIR_HOT_FUNC]] and the image's HOT_FUNCS option (Kvasir_SDK kvasir/Util/attributes.hpp,
-// target_configure_kvasir). This image is built with HOT_FUNCS ram (its add_example line): a marked function is copied
-// from flash with .data at boot and runs from SRAM, while its unmarked twin stays in flash and runs through the XIP
-// cache. RP2350 only: the cycle counter and the XIP cache's counters (chip/rp_common/Xip.hpp). Judges itself:
-// HOT|DONE|ok=..|fail=..
+// 210_hot_funcs: [[KVASIR_HOT_FUNC]], [[KVASIR_WARM_FUNC]] and the image's options HOT_FUNCS and WARM_FUNCS (Kvasir_SDK
+// kvasir/Util/attributes.hpp, target_configure_kvasir). This image is built with both set to ram (its add_example
+// line): a marked function is copied from flash with .data at boot and runs from SRAM, while its unmarked twin stays in
+// flash and runs through the XIP cache. RP2350 only: the cycle counter and the XIP cache's counters
+// (chip/rp_common/Xip.hpp). Judges itself: HOT|DONE|ok=..|fail=..
 //
 // What it shows
 //   - placement: the marked function lies in SRAM, its twin in the flash window
 //   - a cold call: right after 32 KiB of flash data were read through the cached window (twice the 16 KiB XIP cache,
 //     RP2350 datasheet 4.4.1), none of the twin's code is cached any more, as in a main loop larger than the cache.
 //     The twin then misses once per 8-byte line of its code; the marked function makes no XIP access at all
-//   - a warm call: called again at once, the twin hits every line and the two cost about the same
+//   - a warm call: called again at once, the twin finds its lines in the cache, the two cost about the same
+//   - WARM_FUNCS: the second mark, for the small functions a hot one calls. With WARM_FUNCS ram they lie in SRAM too and
+//     a cold call of one makes no XIP access; without it they would stay in flash whatever HOT_FUNCS says
 #include "Board.hpp"
 #include "Periodic.hpp"
 
@@ -82,6 +84,15 @@ crcHot(std::uint8_t const* in) {
     return crc16<polyHot>(in);
 }
 
+// Marked as one that a hot function calls: with WARM_FUNCS ram it runs from SRAM as well.
+constexpr std::uint16_t polyWarm = 0x3D65;   // DNP
+
+[[KVASIR_WARM_FUNC,
+  gnu::noinline]] std::uint16_t
+crcWarm(std::uint8_t const* in) {
+    return crc16<polyWarm>(in);
+}
+
 // The twin, unmarked: it runs from flash whatever HOT_FUNCS says.
 [[gnu::noinline]] std::uint16_t crcFlash(std::uint8_t const* in) { return crc16<polyFlash>(in); }
 
@@ -103,6 +114,7 @@ constexpr Input         input{0x31,
                               0x47};
 constexpr std::uint16_t hotWants   = crc16<polyHot>(input.data());
 constexpr std::uint16_t flashWants = crc16<polyFlash>(input.data());
+constexpr std::uint16_t warmWants  = crc16<polyWarm>(input.data());
 static_assert(hotWants != flashWants,
               "two polynomials, two results");
 
@@ -187,14 +199,20 @@ int main() {
     // the boot line (version, reset cause, what the run before ended in) came from Boot::Report before main
     HW::logBoardBanner();
     UC_LOG_I(
-      "HOT|START|210_hot_funcs: a [[KVASIR_HOT_FUNC]] function in an image built with HOT_FUNCS "
-      "ram");
+      "HOT|START|210_hot_funcs: [[KVASIR_HOT_FUNC]] and [[KVASIR_WARM_FUNC]] in an image built "
+      "with "
+      "HOT_FUNCS ram and WARM_FUNCS ram");
     Kvasir::Core::Debug::enableCycleCounter();
 
     auto const hotAt   = addressOf(&crcHot);
+    auto const warmAt  = addressOf(&crcWarm);
     auto const flashAt = addressOf(&crcFlash);
-    UC_LOG_I("HOT|PLACE|crcHot at {:#010x}|crcFlash at {:#010x}", hotAt, flashAt);
+    UC_LOG_I("HOT|PLACE|crcHot at {:#010x}|crcWarm at {:#010x}|crcFlash at {:#010x}",
+             hotAt,
+             warmAt,
+             flashAt);
     verdict.judge(hotAt >= sramBase && hotAt < sramEnd, "the marked function runs from SRAM");
+    verdict.judge(warmAt >= sramBase && warmAt < sramEnd, "the warm function runs from SRAM");
     verdict.judge(flashAt >= Kvasir::Flash::xipBase
                     && flashAt < Kvasir::Flash::xipBase + HW::Board::flashBytes,
                   "its twin runs from flash");
@@ -206,25 +224,34 @@ int main() {
     std::uint32_t evicted = evictCache();
     auto const    coldHot = measure<&crcHot>(bytes);
     evicted += evictCache();
+    auto const coldWarm = measure<&crcWarm>(bytes);
+    evicted += evictCache();
     auto const coldFlash = measure<&crcFlash>(bytes);
-    auto const warmHot   = measure<&crcHot>(bytes);
     auto const warmFlash = measure<&crcFlash>(bytes);
+    auto const warmHot   = measure<&crcHot>(bytes);
     UC_LOG_I("HOT|EVICT|{} KiB of flash read before each cold call (sum {:#010x})",
              evictBytes / 1024,
              evicted);
     logCall("COLD|crcHot", coldHot);
+    logCall("COLD|crcWarm", coldWarm);
     logCall("COLD|crcFlash", coldFlash);
     logCall("WARM|crcHot", warmHot);
     logCall("WARM|crcFlash", warmFlash);
 
     verdict.judge(coldHot.result == hotWants && warmHot.result == hotWants, "crcHot's result");
+    verdict.judge(coldWarm.result == warmWants && coldWarm.xip.accesses == 0,
+                  "crcWarm's result, and it fetches nothing over XIP");
     verdict.judge(coldFlash.result == flashWants && warmFlash.result == flashWants,
                   "crcFlash's result");
     verdict.judge(coldHot.xip.accesses == 0 && warmHot.xip.accesses == 0,
                   "the marked function fetches nothing over XIP");
     verdict.judge(coldFlash.xip.accesses > coldFlash.xip.hits,
                   "the cold twin misses the XIP cache");
-    verdict.judge(warmFlash.xip.accesses == warmFlash.xip.hits, "the warm twin hits every line");
+    // Not all of them: what main() itself fetches between the two calls may take a few lines of the twin's, by where the
+    // link put both.
+    verdict.judge((warmFlash.xip.accesses - warmFlash.xip.hits) * 10
+                    < coldFlash.xip.accesses - coldFlash.xip.hits,
+                  "the warm twin finds its lines in the cache");
     verdict.judge(coldFlash.cycles > 2 * coldHot.cycles,
                   "cold, the twin costs more than twice the marked function");
 

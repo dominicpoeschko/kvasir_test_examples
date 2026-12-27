@@ -60,9 +60,9 @@ Nothing is wired. 205_clock_checks_off shows the same queries with the record an
 
 ```sh
 K=Kvasir_SDK/tools/kvasir_bench.py; B=test_examples/build_pico2; T=204_clock_tree_checks_sanitize
-JLINK_PROBE=EDU python3 $K flash $B $T
-JLINK_PROBE=EDU python3 $K wait-for $B $T 'CLKTREE\|DONE' --timeout 40
-JLINK_PROBE=EDU python3 $K ub $B $T
+python3 $K flash $B $T --jlink "<your J-Link>"
+python3 $K wait-for $B $T --jlink "<your J-Link>" 'CLKTREE\|DONE' --timeout 40
+python3 $K ub $B $T --jlink "<your J-Link>"
 ```
 
 Ran on the Pico 2 + W5500 (an RP2350 **A2**: the boot ROM leaves ROSC DIV 8 and no randomisation) on 2026-11-04,

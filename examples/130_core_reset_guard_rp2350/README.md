@@ -33,7 +33,10 @@ its first instruction runs.
 - **Core 1's record.** Core 1 runs a loop from RAM, so its own fetches never touch the flash. It reads a 64 KiB table
   in flash, through the cached view and the uncached one in turn, and checks every word. The first wrong word of a boot
   goes to `.noInit`, with its address, its value and the TIMER0 count. The next boot takes the record before it starts
-  core 1 again (`TakeRecord`, ahead of `Core1` in the list), logs it, and keeps it in `xgLast` for host scripts.
+  core 1 again (`TakeRecord`, ahead of `Core1` in the list), logs it, and keeps it in `xgLast` for host scripts. A
+  record counts only behind its check word `xgMagic`: after a power-on or a reset by the RUN pin (`kvasir_bench.py
+  reset --line` through a Kvasir probe) SRAM holds random words, and the boot starts with an empty record and boot 1
+  (`XG|BOOT|1|...|junk=0`) instead of logging them.
 - **Debugger resets and downloads stay as they were.** The chip's pre-reset commands clear SCRATCH4 first (chip_rp2350
   `cmake/chip.cmake`, which feeds the J-Link scripts and the printer). A download overwrites the RAM the vector points
   at. The printer's stall recovery clears SCRATCH4 too.

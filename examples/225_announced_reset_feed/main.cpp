@@ -13,7 +13,7 @@
 //     after more than twice the watchdog's timeout, and the chip runs on
 //   - step 1, not fed: the same wait with a Feed that does nothing, as an image without the binding waits: the
 //     watchdog resets the chip in the middle of it, and the next boot's reset cause is the watchdog's timeout. The
-//     printer is asked to stay away first (announce(1000)), as before every reset of the chip's own (90)
+//     printer is asked to stay away first (announce(1s)), as before every reset of the chip's own (90)
 //
 // Judges itself: WDFEED|DONE|ok=..|failed=..
 #include "Board.hpp"
@@ -91,7 +91,7 @@ AR::Outcome waitForSilentPrinter() {
     return AR::announceVia(AR::VolatileAccess{silentPrinter},
                            true,
                            AR::defaultPolls(),
-                           0,
+                           0ms,
                            &kvasir_announced_reset_time_us);
 }
 
@@ -99,7 +99,7 @@ AR::Outcome waitForSilentPrinterUnfed() {
     return AR::announceVia<AR::VolatileAccess, NoFeed>(AR::VolatileAccess{silentPrinter},
                                                        true,
                                                        AR::defaultPolls(),
-                                                       0,
+                                                       0ms,
                                                        &kvasir_announced_reset_time_us);
 }
 
@@ -128,7 +128,7 @@ void notFed() {
     }
     tour.expect = Tour::expectValue;
     // the printer stays off the chip through the reset that comes: the 200 ms and the boot after them
-    static_cast<void>(AR::announce(1'000));
+    static_cast<void>(AR::announce(1s));
     Watchdog::arm();
     Watchdog::feed();
     static_cast<void>(waitForSilentPrinterUnfed());
@@ -150,7 +150,7 @@ int main() {
       = watchdogCause && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect = 0;
     // a printer that flashed or reset the board, or that was asked to stay away, connects right after: wait for it
-    static_cast<void>(AR::waitForPrinter(3'000'000));
+    static_cast<void>(AR::waitForPrinter(3s));
 
     if(ours) {
         UC_LOG_I("WDFEED|JUDGE|1|not_fed");

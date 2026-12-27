@@ -48,7 +48,7 @@ patterns) before the DONE line.
 
 ```bash
 B=test_examples/build T=93_soft_float_check_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for $B $T 'SOFTFP\|DONE' --timeout 10
 python3 Kvasir_SDK/tools/kvasir_bench.py ub $B $T

@@ -48,7 +48,7 @@ None.
 
 ```
 K=Kvasir_SDK/tools/kvasir_bench.py
-JLINK_PROBE='Base Black' python3 -B $K flash test_examples/build 149_crash_record_format_sanitize
+python3 -B $K flash test_examples/build 149_crash_record_format_sanitize --jlink "<your J-Link>"
 python3 -B $K wait-for test_examples/build 149_crash_record_format_sanitize 'FORMAT.DONE' --timeout 60
 python3 -B $K ub test_examples/build 149_crash_record_format_sanitize
 ```

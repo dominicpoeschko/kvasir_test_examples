@@ -34,7 +34,7 @@ None.
 
 ```bash
 B=test_examples/build T=94_selftest_variant_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for $B $T 'SELFTEST\|DONE' --timeout 10
 python3 Kvasir_SDK/tools/kvasir_bench.py ub $B $T

@@ -58,7 +58,7 @@ register value: `0xBF` is 0 dB, one step is 0.5 dB.
 
 | Signal | GPIO | Driven by |
 |---|---|---|
-| I2C0 SDA / SCL | 0 / 1 | both; the RP2350's internal pull-ups are on (233) |
+| I2C0 SDA / SCL | 0 / 1 | both; the RP2350's internal pull-ups are on (`internalPullUps` in `I2cConfig`, see 233) |
 | I2S data to the codec (DSDIN) | 9 | RP2350 |
 | LRCK | 11 | codec |
 | BCLK (SCLK) | 12 | codec |

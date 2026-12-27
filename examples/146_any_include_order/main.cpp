@@ -50,7 +50,7 @@ using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
 // the alias of every firmware names the same type the config header specialised
 static_assert(std::is_same_v<HW::ComBackend,
                              uc_log::ComBackend<uc_log::Tag::User>>);
-// the log clock is the config header's: SysTick at the core clock (HW::ClockSpeed, also from the config header)
+// the log clock is the config header's: SysTick at the core clock (HW::clockSpeedValue, also from the config header)
 static_assert(std::is_base_of_v<HW::SystickClock,
                                 uc_log::LogClock<uc_log::Tag::User>>);
 

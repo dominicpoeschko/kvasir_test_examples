@@ -43,8 +43,8 @@ using Op           = Kvasir::Flash::OpInFlight;
 using WatchdogCtrl = Kvasir::Peripheral::WATCHDOG::Registers<>::CTRL;
 using WatchdogLoad = Kvasir::Peripheral::WATCHDOG::Registers<>::LOAD;
 
-// the seventh sector from the flash's end (15, 107: the last two and the fifth; i2c_testing the fourth and third; 204
-// the sixth)
+// the seventh sector from the flash's end (15, 107: the last two and the eleventh; i2c_testing the fourth and third;
+// 204 the sixth)
 constexpr std::uint32_t sector    = HW::Board::flashBytes - 7 * Kvasir::Flash::sectorSize;
 constexpr std::uint32_t pageBytes = Kvasir::Flash::pageSize;
 // the program the watchdog bites in: the sector's other 15 pages, one ROM call
@@ -87,7 +87,7 @@ void logTimes(std::string_view after) {
 // the printer reads the whole image right after a reset or flash: no flash write until it is done (kvasir-chip-rp
 // flash-xip.md: a write into that read left the QMI stuck)
 void waitForPrinterRead() {
-    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3'000'000));
+    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3s));
     auto const until = Clock::now() + 500ms;
     while(Clock::now() < until) {}
 }
@@ -146,7 +146,7 @@ bool sameOp(std::optional<Op> const& a,
              biteUs);
     tour.step = 1;
     waitForPrinterRead();
-    static_cast<void>(Kvasir::AnnouncedReset::announce(2'000));
+    static_cast<void>(Kvasir::AnnouncedReset::announce(2s));
     {
         Kvasir::Core::IrqGuard const guard{};
         apply(write(WatchdogLoad::load, biteUs * perTick));
@@ -186,7 +186,7 @@ bool sameOp(std::optional<Op> const& a,
 
     tour.step = 2;
     waitForPrinterRead();
-    static_cast<void>(Kvasir::AnnouncedReset::announce(2'000));
+    static_cast<void>(Kvasir::AnnouncedReset::announce(2s));
     Kvasir::Chip::reboot();
 }
 

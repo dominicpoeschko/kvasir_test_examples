@@ -5,7 +5,7 @@ The facilities of the Kvasir SDK (`Kvasir_SDK/src/kvasir`), the chip package
 example that shows each. "Shows" means the example exists for it or uses it visibly; a
 facility every example touches (`Startup`, `apply()`, the RTT backend, `SystickClock`,
 `StackProtector`, `FaultHandler`) is listed once. The last table is what no example uses.
-Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09-14.
+Kept by hand; `grep -l <name> examples/*/main.cpp` is the check.
 
 ## Kvasir_SDK
 
@@ -24,8 +24,12 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `Startup::IsrProfiling<Policy>` (list entry), `ProfileIndicesPolicy`, `ProfileAllExceptPolicy`, `isrProfiles<Startup>()`, the entry in a SecondaryCore's list | `StartUp/IsrProfiler.hpp` | 78, 143, 169 (RP2350 only: DWT cycle counter) |
 | `ProfileAllExceptPolicy` | `StartUp/IsrProfiler.hpp` | 143 (RP2350 only) |
 | `Startup::SecondaryCore`, `Multicore::TaskQueue`, doorbells / SIO FIFO | `StartUp/SecondaryCore.hpp`, `Multicore/TaskQueue.hpp`, chip `Sio.hpp` | 14 |
+| `Multicore::ClockSync` (core 1's SysTick on core 0's epoch) | `Multicore/ClockSync.hpp` | 239 |
+| `Atomic::Seqlock` (the newest value from one core to the other, never torn; `reset()` from `primaryPrepare()`) | `Atomic/Seqlock.hpp` | 239 |
 | `Atomic::Queue`; `Atomic::Fifo<T, Capacity>`, `capacity()`, `peek()`, `Queue<T, 255>` | `Atomic/Queue.hpp` | 16, 37; 137 |
 | `StaticVector`, `StaticString`, `StaticFunction` | `Util/Static*.hpp` | 16 |
+| `StaticMap`, `StaticSet` | `Util/StaticMap.hpp`, `Util/StaticSet.hpp` | 16 (a map of tick kinds, a set of distinct values, a `constinit` map at namespace scope), 116 and 219 (both as aglio wire types) |
+| `SaturatingValue` | `Util/SaturatingValue.hpp` | 16 |
 | `StaticFunction::publish` (a slot an interrupt calls, replaced from thread code) | `Util/StaticFunction.hpp` | 118 |
 | `RateLimiter` | `Log/RateLimiter.hpp` | 02, 16 |
 | `KVASIR_CONFIG_OR`, `Config::TypeOr` (the one config idiom, lowerCamel members) | `Util/Config.hpp` | 151 |
@@ -63,6 +67,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | the log path under stress: six producers (both cores, nested ISRs) with self-checking records of every remote_fmt type, the frame check (`REMOTE_FMT_FRAME_CHECK`, CRC-8 frames 0x57), the RTT epoch (`uc_log_rtt_epoch`, the backends' `preMemoryInit()` Startup hook), MultiChannel / per-level / single-core backends, a compile-time level floor | uc_log `stress/Records.hpp`, `detail/RttEpoch.hpp`, remote_fmt `remote_fmt.hpp` / `parser.hpp`, StartUp `preMemoryInit` | 128 |
 | `target_configure_kvasir(... JLINK_PROBE / JLINK_IP)`: a J-Link per target | `cmake/util.cmake`, `cmake/jlink.cmake` | 121 |
 | `Startup::run<Hook>()`, `Hook::MainLoop`, `Startup::Extend` (a driver's `Extends`) | `Port/Extends.hpp` | 82 |
+| `Startup::Turned<object>` (an object of static storage as a Startup entry: its `turn()` on Hook::MainLoop) | `Port/Extends.hpp` | 242 |
 | `Kvasir::Every`, `Kvasir::Deadline` | `Util/Periodic.hpp` (`common/Periodic.hpp`'s `HW::Every`) | every loop; 82 (`Deadline` as a driver's timeout), 83, 84 |
 | `Kvasir::Every32`, `Kvasir::Deadline32`, `Every::setPeriod`, `Every32::setPeriod` | `Util/Periodic.hpp` | 141 |
 | `Nvic::SubIsr` (`Status`, `ClearFirst`/`ClearLast`, `Enable`, priority), the generated shared dispatcher | `StartUp/SharedIsr.hpp` | 83 (a hand-written child next to `GpioPinEdges`); 04, 14, 20, 37 through the chip drivers |
@@ -85,7 +90,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `BitField` (a bit range of a byte image: the SAM D21 user-row fields of `Fuse_Traits.hpp`); SAM `Nvm::calibration()` (the NVM software calibration area, a per-chip layout trait) | `Register/BitField.hpp`, chip_atsam_common `NvmCalibration.hpp` | samd21_bench `calibration` (SAM has no test_examples board); host tests `kvasir_test_util_bitfield`, chip_atsamd21 `fuse_traits` / `calibration` |
 | `ImageCheck::Checker`, `Software`, `EveryTurn`/`Paced`, the hook `ImageCheck::MismatchReaction<Tag::User>` (`OnMismatch::Log/Panic/Call`), `Test::corruptNextPass`, `Panic::Cause::imageCorrupt`; `IMAGE_CRC` + `patch_image_crc.py`; RP `RpStream`, `Flash::uncached`/`UncachedRead`; SAM `SamDsu` (psu_hmi, samd21_bench `image`) | `Runtime/ImageCheck.hpp`, `Util/ImageDescriptor.hpp`, chip `ImageCheck.hpp` | 102 |
 | `IMAGE_CRC` on a `RAM_ONLY` image (the descriptor covers the read-only part in SRAM, `.data` left out), `OnMismatch::PanicAfter<N>`, `ImageCheck::CoreDebug`, `Checker::consecutiveCorrupt()`, the `.ramfunc` input section of `KVASIR_RAM_FUNC_ATTRIBUTES` in a RAM-only image's `.text`, `kvasir_chip(IMAGE_CRC_EXCLUDE)` (the RP2350's picobin block) | `Runtime/ImageCheck.hpp`, `Util/attributes.hpp`, `cmake/tools/patch_image_crc.py`, `linker/common_ram_only.ld` | 111 (102 for the exclusion in a flash image) |
-| `[[KVASIR_HOT_FUNC]]` and `HOT_FUNCS` off, flash or ram (a speed placement: the marked functions copied to SRAM with `.data` at boot, or grouped at the start of `.text`; input sections `.hotfunc` / `.text.hotfunc`) | `Util/attributes.hpp`, `cmake/util.cmake` (`target_configure_kvasir`), `linker/common_{text,data}_body.inc.ld`, `linker/common_ram_only.ld` | 210 |
+| `[[KVASIR_HOT_FUNC]]` and `HOT_FUNCS` off, flash or ram (a speed placement: the marked functions copied to SRAM with `.data` at boot, or grouped at the start of `.text`; input sections `.hotfunc` / `.text.hotfunc`); `[[KVASIR_WARM_FUNC]]` and `WARM_FUNCS` off or ram (the small functions the hot ones call, beside them in SRAM, input section `.hotfunc.warm`; report `<target>_warm.txt`) | `Util/attributes.hpp`, `cmake/util.cmake` (`target_configure_kvasir`), `linker/common_{text,data}_body.inc.ld`, `linker/common_ram_only.ld` | 210 |
 | `Flash::CellStore` (`load`, `store` -> `Written`/`CellError`, `stats`, `CellEeprom`, `EraseAhead`), RP `FlashRegion::outsideImage()`; `Hal::NorRegion` + `Hal::FlashRegionBase` (bounds, page split, image check: every chip's region derives from it), `Flash::RetryingStore` / `CachedValue` (the stores' one retry surface) | `Runtime/CellStore.hpp`, `Hal/Flash.hpp`, `Runtime/Store.hpp`, chip `FlashRegion.hpp`, `flash.hpp` | 15, 107; host tests `kvasir_test_flash_region`, `kvasir_test_store`; psu302 `12_flash` (STM32 `Nvm::Region`), samd21_bench `nvm_errors` case 8 |
 | `Executor` (`Timer`, `Deferred`, `in`/`every`/`cancel`/`post`, `Repeat`, `turn`, `sleep`, `adopt`), `Hook::Periodic<Period>`, `Turn` + `Startup::runTurn`, `ExecutorReport`; RP `TimerClockBase::runsAsleep`, `Alarm::maxAhead` | `Runtime/Executor.hpp`, `Port/Extends.hpp`, chip `Timer.hpp` | 104 |
 | the hook `Startup::HookProfiler<Tag::User>`, `Profile::HookProfiler` (`EntryStats`, `LoopStats`, `entryName`), `DwtCyclesAt`, `SystickCycles`, `TimerMicros`, `LoopReport` | `Port/Extends.hpp`, `Runtime/LoopProfiler.hpp` | 103 |
@@ -128,7 +133,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `Display::PioQspi` (DCS panel QSPI transport: `writeCommand`, `writePixels`, `fillPixels`, `readRegister`, `turn`, `failed` / `link` / `clearError`) | `pio/PioQspi.hpp` | 184 (sampled by a PIO on the other block, the read answered by a machine on its own) |
 | `Pio::ClockOut` (`AchievedHz`, `ErrorPpm`, `setEnabled`) | `pio/ClockOut.hpp` | 185 (measured by a PIO edge counter) |
 | `Pio::I2sOut` master and slave (`Fill`, `start` / `stop`, `frames`, `underrunCount`, `AchievedSampleRate`) | `pio/I2sOut.hpp` | 185 (both streams sampled and decoded, LRCK counted) |
-| `SPI::PioSpiQueued` (queued SPI master on a PIO machine: mode 3, clk_sys / 4, MISO sampled in the next bit from `misoRoundTripMinNs`/`MaxNs`; `rateHz`, `sampleLag`, polled + DMA) | `PioSpiQueued.hpp` | 209 (the W5500; 208 measured the round trip) |
+| `SPI::PioSpiQueued` (queued SPI master on a PIO machine: mode 3, clk_sys / 4, MISO sampled in the next bit from `misoRoundTripMin`/`Max`; `rateHz`, `sampleLag`, polled + DMA) | `PioSpiQueued.hpp` | 209 (the W5500; 208 measured the round trip) |
 | `Pio::StateMachine` (your own `.pio`) | `PioStateMachine.hpp` | 22; 36, 37, 39, 40 |
 | shared PIO programs, four machines on one | `PIO.hpp` | 40 |
 | `jmpPin`, `inPullUp`, `pinsInitialHigh`, `outSticky`, `rxLevel()` | `PioStateMachine.hpp` | 36, 37, 39 |
@@ -143,16 +148,17 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `Qmi::direct` | `Qmi.hpp` | 70 |
 | `Picobin::firstSector()`, `get_partition_table_info` | `picobin.hpp`, `rp_common/BootInfo.hpp` (`Rom.hpp`) | 70 |
 | `otp_access` | `rp_common/BootInfo.hpp` (`Rom.hpp`) | 71 |
-| boot locks (`Bootrom::BootLockGuard`, `bootLockCheckingOn()`), `load_partition_table` under XIP off, `explicit_buy` under XIP off | `rp_common/BootInfo.hpp` | 198, 199 |
+| boot locks (`Bootrom::BootLockGuard`, `bootLockCheckingOn()`), `load_partition_table` under XIP off, `explicit_buy` under XIP off | `rp_common/BootLock.hpp`, `rp_common/BootInfo.hpp` | 198, 199 |
 | `Bootrom::rebootFlashUpdate` (FLASH_UPDATE reboot), a TBYB trial, an A/B upgrade and downgrade | `rp_common/BootromReboot.hpp`, `rp_common/BootInfo.hpp` | 199 |
 | `Bootrom::rebootFlashUpdate(windowBase, diagnosticPartition)`, `BootInfo::diagnosticPartition` / `diagnosticA()` / `diagnosticB()`, `Bootrom::Diagnostic`, `Bootrom::DiagnosticPartition` (BOOT_DIAGNOSTIC) | `rp_common/BootromReboot.hpp`, `rp_common/BootInfo.hpp` | 199 |
 | `Picobin::sealOf()` / `seal()` (an image sealed as an A/B update), `Picobin::Seal` | `PicobinSeal.hpp` | 199 (`seal()`: chip_rp2350 tests/picobin) |
+| a seal's and a walk's hash engine as a type (`Picobin::HashEngine`: `Picobin::Sha256` in software, `Sha256<>::Engine` on the SHA-256 block), the hook between their pieces, once more in software when the block has no digest (`sealOrSoftware()`, `walkOrSoftware()`) | `PicobinReader.hpp`, `PicobinSeal.hpp`, `rp_common/Sha256.hpp` | 65, 199 |
 | the boot ROM reboots with interrupts masked: `Bootrom::reboot()` / `rebootFlashUpdate()` under a supervisor that feeds the watchdog from a timer alarm, the boot type kept | `rp_common/BootromReboot.hpp` | 201 |
 | the boot ROM reboots stop the other core (`Rp::stopForRomReboot`, `Port::StopOtherCore`): a reboot from either core with the supervisor on the other | `rp_common/BootromReboot.hpp`, `rp_common/StopOtherCore.hpp` | 202 |
 | the boot ROM's block walk read back: `Picobin::walk`, `Walker`, `launchedImageDef`, `partitionTable`, `asBytes` | `PicobinReader.hpp` | 198, 199 |
 | the boot ROM's slot search, hash check and A/B choice: `Picobin::FlashWalker` / `walkFlash`, `ParsedBlock::hash`, `chooseAb`, `Sha256`; the walk without the hash (`Walker`'s `hashImageDef`, `FlashWalker`'s `hashImageDefs`) | `PicobinReader.hpp` | 199 |
 | `Trng::Trng` | `Trng.hpp` | 41; every net example seeds from it |
-| `Sha256::Sha256` (CPU and DMA) | `Sha256.hpp` | 65 |
+| `Sha256::Sha256`, its `Engine` (CPU, DMA, a DMA given up), one user at a time: boot lock 0, `Bootrom::lockRequired` | `Sha256.hpp`, `Sha256Engine.hpp`, `BootLock.hpp` | 65 |
 | `Clocks::Output` (GPOUT) | `ClockOutput.hpp` | 42 |
 | `Clocks::Resus` (with `panicOnFailure`) | `ClockOutput.hpp` | 43 |
 | `Mpu::ImageProtection`, `Mpu::imageLayout()`, `.ramExec` | `chip/Mpu.hpp` (RP2350), SDK `linker/common_ram*.ld` | 122 |
@@ -169,6 +175,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `Powman::AonTimer`, `Powman::Alarm` | `Powman.hpp` | 67, 68 |
 | `Rtc` (RP2040 only) | `Rtc.hpp` | 67, 68 on the `pico` / `pico_w` trees; 50 sets the external one |
 | `USB::Rp::Backend` (under kvasir_devices' `USB::CdcAcm`) | `usb.hpp`, `usb/` | 25 |
+| `USB::Rp::ResetInterface`, `ResetInterfaceWith` (picotool's reset interface: BOOTSEL or a restart over USB, a callback before each) | `usb/resetInterface.hpp`; kvasir_devices `USB/VendorReset.hpp` | 238 |
 | `Sio::Fifo` / doorbells | `Sio.hpp`, `Multicore.hpp` | 14 |
 | `Multicore::Core1Lockout` (core 1 parked in RAM by its NMI for every XIP-off stretch: FlashOps, `Flash::Region`, BootInfo ROM calls, Qmi), `SecondaryCoreInit::SecondaryIsr` (core 1's chip vectors) | `Multicore.hpp`, `XipControl.hpp`, `BootSequence.hpp`; SDK `StartUp/SecondaryCore.hpp` | 200 |
 | the atomic SET / CLR / XOR register aliases (`Register::atomic` on RP) | `RegisterAlias.hpp` | 85 |
@@ -183,7 +190,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `Bootrom::chainImageOrReboot` (chain_image as an image's last act), `Picobin::Walker::loadTargets()` | `ChainImage.hpp`, chip_rp2350 `PicobinReader.hpp` | 222 (BOOT_INFO CHAINED; loadTargets none for a flash image); `RebootFlags::rebootTypeRamImage`: none (needs an image placed in RAM) |
 | UART `rxBreaks()` (a break counted, pushed as an empty optional) | `UART.hpp` | 117 (UARTLCR_H.BRK over the loopback; needs the TX-RX jumper) |
 | USB OUT `wipeBuffers()` (the endpoint's DPRAM buffers zeroed) | `usb/endpointOps.hpp` | 219 (through `Usb::wipeReceived()`) |
-| `AnnouncedReset::WatchdogFor<Tag::User>` (the image's watchdog fed at every poll of an announcement's wait), `announceVia()` on an own block | Kvasir_SDK `Runtime/AnnouncedReset.hpp`, `Health/WatchdogFront.hpp` | 225 (and bound in every example with one chip watchdog) |
+| `AnnouncedReset::WatchdogFor<Tag::User>` (the image's watchdog fed at every poll of `announce()` and `waitForPrinter()`), `announceVia()` on an own block | Kvasir_SDK `Runtime/AnnouncedReset.hpp`, `Health/WatchdogFront.hpp` | 225 (and bound in every example with one chip watchdog) |
 | `Otp::burnBySbpi` / `SbpiDpcr` (a raw burn through the SBPI bridge; the caller's locks, word and read-back) | `OtpAccess.hpp`, `OtpSbpi.hpp` | 226 (dry as built: nothing burnt) |
 
 ## kvasir_devices, gfx, net
@@ -193,6 +200,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `I2C::Device` + a chip description (the engine, presence policy) | 19 (smallest), 47..53, 17/18/20/30 (the OLED) |
 | the engine's fault backoff: `EngineDefaults::faultBackoff`, `faultBackoffLongest`, `faultBackoffResetOn` (`BackoffReset::scriptCompleted` / `anyAck`) per device Config; an `I2C::Device` on a bus of the application's own (`I2C::Queue::I2CRequest`, `submit()`, `Bus::Outcome`) | 183 |
 | the engine's read-back of every write group: `EngineDefaults::readBackInterval` / `readBackDelay` per device Config, a group's `readBack`, `verify()` (TMP1075 Config), what a lost register does (`configureAgain`: rewritten, or brought up again when the Init writes; `bringUps()` / `broughtUp()`) | 212 |
+| the engine's limit for a part that answers without a new sample: a read group's `staleAfter` (not valid, `Link::starting`, brought up again after 1, 2, 4, 8 limits) | kvasir_devices `Engine/DeviceCore.hpp`, `Engine/Engine.hpp`, `I2C/chips/` and `SPI/chips/` (accelerometers, gyroscopes, SCD4x) | 241 |
 | `Mcp9808::Limits` (a write group with items) | 49 |
 | `I2C::Device` through its chip's table (default) vs `WithFeatures<Port, F>` with `EngineFeatures::directOps`; `Tca9548a` (Initial + read-back), `restart()`, `request<G>()` | 120 |
 | `Pa1010d` + `Nmea` (a byte-stream chip) | 53 |
@@ -200,6 +208,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `SPIQueued` polled path (`QueueCore` `pollUpTo`, `Hw::transferPolled`), one request per register access (`command` + `between`) | 196 |
 | `SPI::Max7219` | 55 |
 | `SPI::NorFlash` | 56 |
+| `SPI::SdCard` | 240 |
 | `SPI::ChipSelect<Cs[, false]>` (`lines`, `release()`), `SPI::OneFrame<Master>` (`start`/`take`/`refuse`/`complete`), `Kvasir::Detail::IfFeature`/`Absent`/`StatCount` (`Devices/Features.hpp`) | 148; 105 takes its `Lines` from `ChipSelect` |
 | `St7789::Panel`, `Display::SpiDcsBus` | 79 |
 | `Display::Ssd1680` (self-recovery, `retryAfter`, `failures()`), `Display::SpiDcsBus` as the e-paper's `DataBus`, `Kvasir::Retry` on a driver | 139 |
@@ -214,6 +223,9 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 | `UdpPort`, `TcpStream` and the pool, `HttpText`, `TcpClient` | 27, 28, 29, 31 |
 | `net::iperf` | 59 |
 | `Kvasir::Ch390::Ch390Raw` (net's CH390 link driver on the queued SPI master: polled, software reset, `Health` walked by `net::forEachCounter`) | 220 |
+| `ServiceSizing::mdnsQueries`, `HostServices::mdnsResolver()` (`MdnsQuerier`), `mdns::inLocal`, `DnsLookup` beside `dns()` | 236 |
+| `Ch390::DefaultTraits` overridden (`pauseFrames`), `ServiceSizing::txStagingReserve`, `tcpSendBackpressure` | 237 |
+| `TcpSizing::arenaBlocks` / `arenaReservingConnections` / `arenaFloorBlocks` / `linkRxBytes`, `PortClass::service`, `Tcp::arenaUsage()`, `tcpOpenedShort`, `tcpArenaRefused` | 243 |
 | `Cyw43Raw` / `PioSpi`, `start_scan`, `start_ap` + `DhcpServer` | 73, 74, 75 |
 | compiler-rt soft-float (`__aeabi_d*`, compares, conversions) checked against constant evaluation (on the RP2350 the DCP, subnormals flushed) | 93 |
 | the RP2350's double-precision coprocessor behind the runtime's double functions (chip_rp2350 `dcp_double.S`, `--wrap`, `KVASIR_RP2350_DCP`): against the soft-float ones, cycles, under interrupts, on core 1 | 133 |
@@ -224,9 +236,6 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check. Updated 2026-09
 
 | Facility | Header | Note |
 |---|---|---|
-| `Multicore::ClockSync` | `Multicore/ClockSync.hpp` | 14 keeps one clock (`HW::TimerClock`, chip-wide TIMER0) instead of syncing two |
-| `SaturatingValue` | `Util/SaturatingValue.hpp` | |
-| `StaticMap`, `StaticSet` | `Util/StaticMap.hpp`, `Util/StaticSet.hpp` | 16 (a map of tick kinds, a set of distinct values, a `constinit` map at namespace scope), 116 (both as aglio wire types) |
-| `Atomic::Seqlock`, `Atomic::Spinlock` | `Atomic/Seqlock.hpp`, `Atomic/Spinlock.hpp` | 14 hands data across cores through `std::atomic` and the TaskQueue |
+| `Atomic::Spinlock` | `Atomic/Spinlock.hpp` | 14 hands data across cores through `std::atomic` and the TaskQueue |
 | `PWM_Timer` (the wrap interrupt) | chip `pwm.hpp` | 05 fades from the loop |
 | I2C target mode, SPI slave mode, HSTX, SIO interpolators | not in the chip package | the gap analysis' unchosen items 1.8, 3.1, 3.3 |

@@ -91,7 +91,7 @@ int main() {
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     if(tourBoot && tour.printerWasListening == 1U) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
     }
 
     // whatever the run before left, the report took it before main
@@ -100,7 +100,7 @@ int main() {
     auto const& r         = Guard::report();
 
     if(!tourBoot) {
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         UC_LOG_I("164_runtime_standard: reset cause {}: the tour starts", cause);
         tour.magic = Tour::magicValue;
         tour.ok    = 0;

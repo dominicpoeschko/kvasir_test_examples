@@ -6,7 +6,7 @@ RP2350_ONLY, nothing wired. It judges itself: `BOOTLOCKS|DONE|ok=..|fail=..`.
 
 ## What it shows
 
-- **`Kvasir::Bootrom::BootLockGuard<BootLock::x>`** (`chip/rp_common/BootInfo.hpp`): claims BOOTRAM BOOTLOCKn for its
+- **`Kvasir::Bootrom::BootLockGuard<BootLock::x>`** (`chip/rp_common/BootLock.hpp`): claims BOOTRAM BOOTLOCKn for its
   scope (a read claims, a write releases: RP2350 datasheet 4.3 Table 448; the SVD marks the read with `readAction`);
   `held()` says whether it got it, a nested guard of the same lock does not. `bootLockCheckingOn()`: lock 7 claimed.
 - **Lock checking on**, as a pico-sdk boot stage (picotool's decryption bootloader) leaves it: the example claims lock

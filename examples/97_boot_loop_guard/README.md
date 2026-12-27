@@ -32,7 +32,7 @@ count; a planned reboot is not counted; a watchdog hang is, twice in a row; a re
   boot after the second hang waits 4 s for a debugger reset (`BOOTGUARD|WAIT|...`), then resets the cores itself -
   the same AIRCR write.
 - A reset nobody calls `reboot()` for (the hang step's watchdog) is announced to the log printer first,
-  `AnnouncedReset::announce(stayAwayMs)`: on the RP2040 a probe access while the chip reboots parks core 0 in the
+  `AnnouncedReset::announce(stayAway)`: on the RP2040 a probe access while the chip reboots parks core 0 in the
   boot ROM.
 
 ## Wiring

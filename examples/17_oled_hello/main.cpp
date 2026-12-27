@@ -9,7 +9,7 @@
 //   - gfx::MonoFrame<Panel, Traits>: draw a frame into the driver's own page RAM (the SSD1306
 //     RAM layout, eight vertical pixels a byte) and hand it to the driver
 //   - the drawing API: clear, rect, fillCircle, line, Text::draw with a compile-time checked
-//     literal (Sans::Lit<"...">) and a Line composed at run time (Sans::Line, pushInt)
+//     literal (Sans::lit<"...">) and a Line composed at run time (Sans::Line, pushInt)
 //   - gfx::MonoCrispTraits: coverage thresholded instead of dithered, which is what small
 //     text on a one-bit panel wants
 //   - HW::Every<Clock> (common/Periodic.hpp) for the frame and the statistics periods, and

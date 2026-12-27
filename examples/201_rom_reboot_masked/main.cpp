@@ -199,7 +199,7 @@ int main() {
     tour.expect         = 0;
     tour.rebooting      = 0;
     // this boot reboots again, announced: the printer must be back from the last one first
-    (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+    (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
 
     if(!tourBoot) {
         tour.magic = Tour::magicValue;

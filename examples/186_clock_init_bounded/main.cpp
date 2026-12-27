@@ -392,7 +392,7 @@ int main() {
         //    the ROSC, and their reboots must not fall into the printer's reconnect (an unannounced reboot into a
         //    J-Link that reconnects parks the RP2040). Their own lines are not seen then; their records are, at the
         //    degraded boot
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);   // a flash's reconnect first
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);   // a flash's reconnect first
         UC_LOG_I(
           "CLKINIT|STEP|the next {} boots break the crystal during their clock init: {} panic, "
           "then one runs "
@@ -404,12 +404,12 @@ int main() {
         tour.next   = 1;
         tour.expect = Tour::expectValue;
         Kvasir::Register::writeWhole(WD::SCRATCH0::FULLREGISTER, crystalMagic | (failedBoots + 1));
-        (void)Kvasir::AnnouncedReset::announce(30'000);
+        (void)Kvasir::AnnouncedReset::announce(30s);
         Kvasir::Chip::reboot();
     }
 
     // A degraded boot: the printer back first (the broken boots' reboots asked it to stay away)
-    (void)Kvasir::AnnouncedReset::waitForPrinter(40'000'000);
+    (void)Kvasir::AnnouncedReset::waitForPrinter(40s);
 
     if(series == 1) {
         if(last) {
@@ -535,7 +535,7 @@ int main() {
         tour.next   = 2;
         tour.expect = Tour::expectValue;
         Kvasir::Register::writeWhole(WD::SCRATCH0::FULLREGISTER, pllMagic | 1U);
-        (void)Kvasir::AnnouncedReset::announce(5'000);
+        (void)Kvasir::AnnouncedReset::announce(5s);
         Kvasir::Chip::reboot();
     }
 

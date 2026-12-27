@@ -35,9 +35,10 @@ and read back.
   written is read back and its CRC compared with the software's `Kvasir::Crc::Crc32` (`cell CRC-32 ... match`): the
   same CRC, so `107_flash_cells`, which keeps the software engine, reads the cells this example writes and back.
 - **Where.** The store at `XipBase + FlashBytes - 2 * SectorSize` (0x107FE000 on the Feather's 8 MiB part,
-  0x103FE000 on a Pico 2, 0x101FE000 on a Pico), the raw record in the 5th sector from the end (0x107FB000 on the
-  Feather) - the 4th and 3rd are i2c_testing's boot record, which survives a switch to these examples. The firmware images sit at the
-  start of the flash, far below; `Region::outsideImage()` checks it at run time.
+  0x103FE000 on a Pico 2, 0x101FE000 on a Pico), the raw record in the 11th sector from the end (0x107F5000 on the
+  Feather), clear of what survives a switch between firmwares: i2c_testing's boot record in the 4th and 3rd and, on a
+  Pico W's 2 MiB, the radio's networks in the 5th and 4th (a `static_assert`). The firmware images sit at the start of
+  the flash, far below; `Region::outsideImage()` checks it at run time.
 - **The boot report** (`Kvasir::Boot::Report<>` in the Startup list).
 
 ## Wiring
@@ -54,7 +55,7 @@ board: Adafruit Feather RP2350 HSTX (RP2350A, 150 MHz, 8 MiB flash)
 15_flash_eeprom: store at 0x107fe000 (empty): boot count 0, blink period 500ms
 stored: boot count 1, blink period 200ms as sequence 1 (1441µs, no erase) - power cycle to see it stick
 cell CRC-32 0x........ (the sniffer's), software 0x........: match
-eraseAndWrite: record at 0x107fb000 (58947µs, read back ok)
+eraseAndWrite: record at 0x107f5000 (58947µs, read back ok)
 ```
 
 Every boot after that:
@@ -63,7 +64,7 @@ Every boot after that:
 15_flash_eeprom: store at 0x107fe000 (loaded): boot count 1, blink period 200ms
 stored: boot count 2, blink period 300ms as sequence 2 (588µs, no erase) - power cycle to see it stick
 cell CRC-32 0x........ (the sniffer's), software 0x........: match
-eraseAndWrite: record at 0x107fb000 (57545µs, read back ok)
+eraseAndWrite: record at 0x107f5000 (57545µs, read back ok)
 ```
 
 The store is one page program (well under a millisecond) except every 16th boot; the raw write is dominated by its

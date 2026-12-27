@@ -49,6 +49,29 @@ byte stream. It judges itself: one line per check, then `AGLIO|DONE|ok=..|fail=.
   there is an image. On the board the same request packed at run time gives the same 21 bytes
   (`AGLIO|CONSTEXPR`).
 - **What it costs**: one `SetLed` packed and unpacked (a 21-byte package with its CRC), in cycles.
+- **The schema as one number.** `aglio::shapeHashV<Size_t, Request, Response>`: the wire shape of the whole
+  protocol (widths, member names, variant alternatives in order, the count type, aglio's `wireFormat`), the same
+  from gcc and clang. No type names and no capacities: `static_assert`s show `StaticString<16>` and
+  `StaticString<64>` hash alike, so do `Ping` and `Ack` (both `{sequence: u32}`), and `ReadSensors` does not.
+- **A preamble.** `aglio::Preamble<"KvW1">`: what each end says first - 4 bytes of magic, then the schema hash,
+  built by the compiler (`Hello::bytes(schema)`). `check` tells the same schema, another schema of the same
+  protocol (an update would fix it) and something foreign; `mayBe` sniffs a protocol from its first bytes
+  (`AGLIO|PREAMBLE`).
+- **Fixed bytes and borrowed bytes.** `Chunk{aglio::Constant<"CH">, offset, aglio::BytesView<32>}`: the tag is two
+  bytes on the wire with no count (anything else is refused), the data is read as a view into the frame - no
+  copy, no buffer in the message (`max_serialized_size_v<Chunk>` = 2 + 4 + 2 + 32).
+- **Strict framing.** `Packager::take` for a reliable stream (USB, TCP): a frame at the front, or why not -
+  `needMore` with the bytes it needs (`wanted`: the header's size until the header is there, then the frame's; at
+  every one of the 36 cuts), `tooLong` from a header alone that announces more than `maxSize` (which caps the whole
+  frame), `malformed` for a flipped bit. Packed into caller memory with `aglio::SpanBuffer`, checked against
+  `Packager::packedSize` (`AGLIO|TAKE`).
+- **A whole buffer is one value**: `aglio::encode` / `decode` (a byte too many is refused) and, at compile time,
+  `aglio::bytesOf` (`AGLIO|CODEC`).
+- **The receive side written once.** `aglio::Inbox<Packager, StaticVector<std::byte, 40>>`: the preamble and three
+  requests arrive 7 bytes per read straight into the inbox's room (`writable` + `commit`); the preamble is read by
+  hand (`pending`, `consume`), the requests come out with `take`. The last frame stays pending - a `BytesView` in it
+  valid - until the next call, or until `release()` drops it at once (as the example does after the last one). A 27-byte frame into a 16-byte inbox is `tooLong` at once, not a wait for bytes that
+  cannot come (`AGLIO|INBOX`).
 
 ## Wiring
 
@@ -73,10 +96,20 @@ AGLIO|DECODED|@TYPENAME(Wire::SetLed){mode: breathe, color: @TYPENAME(Wire::Rgb)
 AGLIO|PACK|too small refused:true|buffer untouched:true|status packed:63 B|ok
 AGLIO|WORST|SensorReport 67 B of 67 B bound, its frame 81 B of the Response's 91 B (MaxSize 200)|ok
 AGLIO|CONSTEXPR|21 B frame packed by the compiler|same as packed here:true|unpacks:true|ok
+AGLIO|PREAMBLE|schema 0xffd38671c61e8f4c|same:true|other schema:true|foreign:true|prefix sniff:true|ok
+AGLIO|TAKE|36 B frame|needMore at 36 of 36 cuts|data a view into the frame:true|tooLong from the header:true|malformed:true|ok
+AGLIO|CODEC|encode:true|decode:true|a byte too many refused:true|ok
+AGLIO|INBOX|73 B in 11 reads of 7 into 40 B|preamble:true|requests:3|a 27 B frame into 16 B:tooLong|ok
 AGLIO|COST|SetLed pack+unpack (21 B package)|10869µs for 1000|1630 cycles each|ok
 AGLIO|REPORT|@TYPENAME(Wire::SensorReport){uptime: 123456789µs, samples: [...], ...}
-AGLIO|DONE|ok=33|fail=0
+AGLIO|DONE|ok=37|fail=0
 ```
+
+The PREAMBLE, TAKE, CODEC and INBOX lines ran on the Pico 2 W, 2026-12-04 (sanitize: `ok=37|fail=0`, 0 UB
+reports; again on 2026-12-04 with the log read through the kvasir_probe after its stage-3 firmware, ok=37, 0 UB
+reports); the board's schema hash equals the one gcc and clang compute on the host for the same types. Flash of the four checks (text):
++4.3 KB release_log, +8.2 KB sanitize (Pico 2 W 37384 -> 41688 / 63420 -> 71644; Pico 38596 -> 43060 /
+66160 -> 74672), most of it the checks' own cut loops and lines; compiling main.cpp +0.7 s (12.0 -> 12.7 s).
 
 Cycles per pack + unpack of the `SetLed` package on the Pico 2 W (M33, 150 MHz), 2026-11-13: 1630 (release_log), 7215
 (sanitize). Built for the Pico (RP2040), not run there yet.

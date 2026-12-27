@@ -17,7 +17,8 @@ pico-examples' `pico_w/wifi/access_point`. Pico 2 W only.
   lease table (`NetCfg::Traits::dhcpLeases`), which the server would otherwise clamp
   silently.
 - **Credentials as data**: an access point's are the board's own, so they are in the
-  source; the station examples take theirs from the build (`WIFI_SSID`).
+  source; the station examples read theirs from the board's flash (the top-level README, "The
+  radio's network").
 
 ## Wiring
 

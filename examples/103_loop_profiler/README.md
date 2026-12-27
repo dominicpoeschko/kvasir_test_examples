@@ -54,7 +54,7 @@ Pico (RP2040, SysTick): overhead 145 ticks, 64 868 turns, Empty avg 144 ns, Fixe
 
 ```
 B=test_examples/build T=103_loop_profiler_sanitize
-JLINK_PROBE="Base Black" python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start $B $T --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash $B $T
 python3 Kvasir_SDK/tools/kvasir_bench.py wait-for --timeout 30 $B $T 'LOOPPROF\|DONE'
 ```

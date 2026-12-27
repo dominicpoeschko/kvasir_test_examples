@@ -102,6 +102,11 @@ then stays in its safe loop. So the tour's first step waits up to 3 s for a prin
 flash or reset by the printer starts the first boot while its J-Link is still reconnecting (without
 a printer the tour starts 3 s late).
 
+Through a Kvasir probe (a `--backend probe` printer, Pico 2 W, 2026-12-06): the probe holds DHCSR.C_DEBUGEN while a
+printer uses the target, also behind a reset by the line (whose cold reset clears it), so a tour started by
+`kvasir_bench.py reset --line` answers 12 of 12 announced resets (3 of 3 tours). Before the probe held the bit: 0 of
+12 - the firmware announces only with C_DEBUGEN set, every step rebooted unannounced.
+
 ## Wiring
 
 None.

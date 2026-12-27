@@ -64,7 +64,7 @@ struct EngineHealth {
         UC_LOG_I("RECOVERY|CALL|engine|attempt {} of {}", a.n + 1U, a.of);
         if(Sim::engineHang != 0) {
             // a reset nobody announces otherwise: the printer stays off the chip through it (RP2040 Rescue-DP park)
-            (void)Kvasir::AnnouncedReset::announce(1'500);
+            (void)Kvasir::AnnouncedReset::announce(1'500ms);
             while(true) {}
         }
         if(Sim::engineSlow != 0) { busyWait(5ms); }
@@ -295,12 +295,12 @@ int main() {
     bool const tourBoot = cause == Kvasir::PM::ResetCause::watchdogTimer
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
-    if(tourBoot) { (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000); }
+    if(tourBoot) { (void)Kvasir::AnnouncedReset::waitForPrinter(3s); }
 
     auto const previous = tourBoot ? static_cast<Step>(tour.step) : Step::start;
     switch(previous) {
     case Step::start:
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         tour.magic = Tour::magicValue;
         tour.ok    = 0;
         tour.fail  = 0;

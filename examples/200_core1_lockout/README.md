@@ -18,33 +18,37 @@ Core 0 erases and programs the flash while core 1 runs from it. Nothing wired; R
 - **Interrupts masked on core 1** (PRIMASK): it is locked out all the same - an NMI ignores PRIMASK (RP2350 datasheet
   3.2.1). A FIFO-interrupt lockout (pico-sdk's `multicore_lockout`) waits for such a core.
 - **Nesting**: a `Guard` around a flash write is one lockout, the write's own Guard inside it none.
-- **Core 1 asking**: a `Guard` on core 1 takes nothing (`held()` false); core 0's lockout is one-way.
+- **Core 1 asking**: a `Guard` on core 1 takes nothing (`held()` false); core 0's lockout is one-way. A flash
+  operation on core 1 is therefore refused: `Flash::XipDisabler` panics there, in every build, before XIP goes off; the
+  panic's address is in the flash function that was called. Hand the write to core 0. (Not run here: a panic ends the
+  run.)
 - `Core1Lockout::lockouts` / `unanswered` count the lockouts: an unanswered one is a core 1 that did not park within
   about a millisecond (halted by a debugger, in lockup) - core 0 goes on, since such a core fetches nothing.
 - The `release` variant writes `lockoutResult` {done 0x600dd0e5, ok, fail} for `kvasir_bench.py peek`.
 
 ## Expected log
 
-Feather RP2350, `200_core1_lockout_sanitize` (erase times vary from boot to boot):
+Pico 2 W, `200_core1_lockout_sanitize` (erase times vary from boot to boot; a sector that is blank already takes a
+millisecond or two):
 
 ```
-boot: test_examples(... 200_core1_lockout_sanitize/size Clang-23.1.4) reset cause: coreReset
-board: Adafruit Feather RP2350 HSTX (RP2350A, 150 MHz, 8 MiB flash)
+boot: test_examples(... 200_core1_lockout_sanitize/size Clang-23.1.7) reset cause: coreReset
 LOCKOUT|CHECK|core 1 runs (from flash)|ok
 LOCKOUT|CHECK|core 1 armed its lockout at its entry|ok
-LOCKOUT|QUIET|20881 passes in 20ms|longest gap 5µs
+LOCKOUT|QUIET|20826 passes in 20ms|longest gap 4µs
 LOCKOUT|CHECK|core 1 reads its flash table on and on|ok
-LOCKOUT|ERASE|round 0|67608µs|core 1's longest gap 67603µs
+LOCKOUT|ERASE|round 0|1419µs|core 1's longest gap 1448µs
+LOCKOUT|ERASE|round 1|38268µs|core 1's longest gap 38298µs
 ...
-LOCKOUT|ERASE|round 9|67620µs|core 1's longest gap 67616µs
-LOCKOUT|ROUNDS|10|lockouts 20|unanswered 0|core 1 passes 22646 errors 0
+LOCKOUT|ERASE|round 9|38346µs|core 1's longest gap 38378µs
+LOCKOUT|ROUNDS|10|lockouts 20|unanswered 0|core 1 passes 27933 errors 0
 LOCKOUT|CHECK|every erase and every program locked core 1 out, and it answered|ok
 LOCKOUT|CHECK|the sector reads back each round's page|ok
 LOCKOUT|CHECK|core 1 read every flash word right|ok
 LOCKOUT|CHECK|core 1 stood still through each erase|ok
 LOCKOUT|CHECK|and runs undisturbed otherwise (its quiet gap a tenth of an erase)|ok
 LOCKOUT|CHECK|core 1 masks its interrupts|ok
-LOCKOUT|MASKED|erase 66343µs|core 1's longest gap 66333µs
+LOCKOUT|MASKED|erase 37878µs|core 1's longest gap 37909µs
 LOCKOUT|CHECK|a core 1 with PRIMASK set is locked out too (NMI)|ok
 LOCKOUT|CHECK|core 1 unmasks|ok
 LOCKOUT|CHECK|nested: a Guard inside an outer one|ok
@@ -55,15 +59,15 @@ LOCKOUT|CHECK|core 1's table still right at the end|ok
 LOCKOUT|DONE|ok=16|fail=0
 ```
 
-The Pico (RP2040, 125 MHz, 2 MiB) gives the same checks: erases of ~35 ms, core 1's gap within ~20 µs of each,
-`QUIET|13126 passes in 20ms|longest gap 7µs`, `ok=16|fail=0`. Also run: both boards in gcc sanitize and clang
-`release` (`peek ... lockoutResult --typed`: `{done = 1611518181, ok = 16, fail = 0}`, 1611518181 = 0x600dd0e5), 0
-sanitizer reports.
+The erase time is the flash operation's own (`Flash::opTimes()`), and core 1's gap covers all of it, about 30 µs longer.
+A stopwatch around `eraseSector()` is not that time: every flash write counts clk_sys against the crystal first
+(`Clocks::xipTimingTrusted()`, about 0.25 ms), and core 1 still runs then. Core 0 waits for two more passes of core 1
+before it reads the gap - the pass the lockout held has not ended when the erase returns (without that wait 9 of 10
+rounds read a 5 µs gap).
 
-Core 1's gap is the erase less the handover (core 0's stopwatch also holds core 1 entering its NMI and waking from its
-`wfe`, about 9 µs on the RP2350): the check allows 50 µs. Core 0 waits for two more passes of core 1 before it reads
-the gap - the pass the lockout held has not ended when the erase returns (without that wait 9 of 10 rounds read a 5 µs
-gap).
+Run before with that stopwatch, on the Feather RP2350 (erases of ~67 ms) and the Pico (RP2040, ~35 ms): the same checks,
+also in gcc sanitize and clang `release` (`peek ... lockoutResult --typed`: `{done = 1611518181, ok = 16, fail = 0}`,
+1611518181 = 0x600dd0e5), 0 sanitizer reports.
 
 **Without the lockout** (`Lockout::disarm()` at the top of main, a counter-run): the first erase stops the chip - no
 further line, the watchdog resets it (`reset cause: watchdogForce`) and every boot ends at its first erase; the QMI

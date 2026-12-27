@@ -76,7 +76,7 @@ void onStarved(Kvasir::Health::Starved const& s) {
     tour.starvedSilentMs = s.silentMs;
     UC_LOG_I("CALL|STARVED|'{}'|silent {} ms|allowed {} ms", s.name, s.silentMs, s.allowedMs);
     // the watchdog resets the chip next: the printer stays off it meanwhile (StopFeeding does the same)
-    (void)Kvasir::AnnouncedReset::announce(s.timeoutMs + 1'000);
+    (void)Kvasir::AnnouncedReset::announce(std::chrono::milliseconds{s.timeoutMs} + 1s);
 }
 
 void onLimit(Kvasir::BootGuard::Report const& r) {
@@ -195,7 +195,7 @@ int main() {
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
     // a printer that heard the announced reset reconnects after it (98_health_watchdog's rule)
-    (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+    (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
 
     if(tourBoot) {
         // boot 2: the guard judged the starved run before main and called onLimit

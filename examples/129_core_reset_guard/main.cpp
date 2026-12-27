@@ -178,7 +178,7 @@ void xipCheck() {
     // A printer that listened in this tour reconnects after every reset; a reset during that reconnect is not
     // announced, and the J-Link DLL then parks the RP2040 in its boot ROM. So wait, bounded, until it listens again.
     // `listened` is sticky over the tour: a boot that drains fast could otherwise reset before the printer is back.
-    if(tour.listened != 0) { (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000); }
+    if(tour.listened != 0) { (void)Kvasir::AnnouncedReset::waitForPrinter(3s); }
     // the step and its cause first: a reset that comes before the step's own (a probe's recovery during the drain)
     // is judged as this step, and the tour goes on from the next boot
     tour.step   = step;
@@ -193,7 +193,7 @@ void xipCheck() {
     if(step == 2) {
         // the printer stays off the chip through the reboot (an RP2040 probe access while it reboots parks it in the
         // boot ROM): the timeout plus the boot after it
-        (void)Kvasir::AnnouncedReset::announce(1'500);
+        (void)Kvasir::AnnouncedReset::announce(1'500ms);
         Watchdog::arm();
         while(true) {}   // never fed
     }
@@ -264,7 +264,7 @@ int main() {
             }
             if(request == 2) { sysResetReq(); }
             if(request == 3) {   // one watchdog timeout outside a tour, announced
-                (void)Kvasir::AnnouncedReset::announce(1'500);
+                (void)Kvasir::AnnouncedReset::announce(1'500ms);
                 Watchdog::arm();
                 while(true) {}   // a hang on purpose: no turn at all, not even the chip entries'
             }

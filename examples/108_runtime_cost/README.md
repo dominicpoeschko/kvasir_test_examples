@@ -115,7 +115,7 @@ more than one 8-byte store (kvasir_work `plans/remote_fmt_static_descriptors/raw
 
 ```bash
 K=Kvasir_SDK/tools/kvasir_bench.py B=test_examples/build T=108_runtime_cost_release_log
-JLINK_PROBE="Base Black" python3 $K printer start $B $T    # the Pico: build_pico, JLINK_PROBE=EDU
+python3 $K printer start $B $T --jlink "<your J-Link>"    # the Pico: build_pico
 python3 $K flash $B $T
 python3 $K wait-for $B $T 'COST\|DONE' --timeout 40
 python3 $K log $B $T --since-mark --last 200 --grep 'COST\|'

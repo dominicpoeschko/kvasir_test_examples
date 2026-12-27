@@ -44,7 +44,7 @@ the DONE line.
 
 ```bash
 K=Kvasir_SDK/tools/kvasir_bench.py B=test_examples/build T=109_division_check_sanitize
-JLINK_PROBE="Base Black" python3 $K printer start $B $T    # the Pico: build_pico, JLINK_PROBE=EDU
+python3 $K printer start $B $T --jlink "<your J-Link>"    # the Pico: build_pico
 python3 $K flash $B $T
 python3 $K wait-for $B $T 'DIV\|DONE' --timeout 20
 python3 $K ub $B $T

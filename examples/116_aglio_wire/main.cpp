@@ -24,12 +24,25 @@
 //     length and both CRCs from the SDK's CRC engine) as constant data in flash, its round trip a static_assert,
 //     and on the board the same bytes as the frame packed at run time
 //   - what one pack + unpack of a command costs, in cycles
+//   - aglio::shapeHashV: the protocol's wire shape as one number (no type names, no capacities), and
+//     aglio::Preamble: magic + hash, what two ends say first (same / other schema / foreign; a prefix sniff)
+//   - aglio::Constant (fixed bytes, no count) and aglio::BytesView (bytes read without a copy: a view into the frame)
+//   - strict framing (Packager::take / wanted): a frame at the front or a verdict - needMore with the bytes it
+//     needs, tooLong from the header alone, malformed - packed into caller memory (aglio::SpanBuffer)
+//   - aglio::Inbox: a receive loop written once - reads straight into its room, frames out, a preamble read
+//     by hand, back-pressure and a frame larger than the storage
+//   - aglio::encode / decode / bytesOf: a whole buffer is one value, or nothing
 #include "Board.hpp"
 #include "Periodic.hpp"
 
+#include <aglio/codec.hpp>
+#include <aglio/inbox.hpp>
 #include <aglio/packager.hpp>
+#include <aglio/preamble.hpp>
 #include <aglio/serialization_buffers.hpp>
 #include <aglio/serializer.hpp>
+#include <aglio/shape.hpp>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -149,6 +162,15 @@ struct Response {
     std::uint32_t                sequence;
     std::expected<Answer, Fault> result;
     bool                         operator==(Response const&) const = default;
+};
+
+// A chunk of a firmware image, say: a fixed tag on the wire (no count, anything else refused), an offset, and
+// up to 32 bytes read as a view into the frame - no copy, no buffer in the message.
+struct Chunk {
+    aglio::Constant<"CH"> tag;
+    std::uint32_t         offset;
+    aglio::BytesView<32>  data;
+    bool                  operator==(Chunk const&) const = default;
 };
 }   // namespace Wire
 
@@ -534,6 +556,223 @@ void builtByTheCompiler() {
       verdict(good));
 }
 
+// ---- schema hash and preamble ------------------------------------------------------------------------
+// The protocol's wire shape as one number. Type names and capacities are not in it: a host built from the same
+// structs with std::vector where this has a StaticVector computes the same one.
+constexpr std::uint64_t schema = aglio::shapeHashV<Size_t, Wire::Request, Wire::Response>;
+static_assert(aglio::shapeHashV<Size_t,
+                                Kvasir::StaticString<16>>
+                == aglio::shapeHashV<Size_t,
+                                     Kvasir::StaticString<64>>,
+              "a capacity is not on the wire");
+static_assert(aglio::shapeHashV<Size_t,
+                                Wire::Ping>
+                == aglio::shapeHashV<Size_t,
+                                     Wire::Ack>,
+              "nor is a struct's name: both are {sequence: u32}");
+static_assert(aglio::shapeHashV<Size_t,
+                                Wire::Ping>
+                != aglio::shapeHashV<Size_t,
+                                     Wire::ReadSensors>,
+              "another field is another shape");
+
+// What each end sends first: 4 bytes of magic, then the schema hash.
+using Hello                       = aglio::Preamble<"KvW1">;
+constexpr Hello::Bytes helloBytes = Hello::bytes(schema);
+static_assert(Hello::size == 4 + 8);
+static_assert(Hello::check(helloBytes,
+                           schema)
+              == Hello::Check::same);
+
+// a fixed-size value as bytes, by the compiler
+static_assert(aglio::bytesOf<Size_t>(Wire::Rgb{1,
+                                               2,
+                                               3})
+              == std::array{std::byte{1},
+                            std::byte{2},
+                            std::byte{3}});
+
+void preamble() {
+    Hello::Bytes other = Hello::bytes(schema + 1);
+    Hello::Bytes alien = helloBytes;
+    alien[0]           = std::byte{'H'};   // "HvW1": an HTTP client, say
+    bool const same    = Hello::check(helloBytes, schema) == Hello::Check::same;
+    bool const update  = Hello::check(other, schema) == Hello::Check::otherSchema;
+    bool const foreign = Hello::check(alien, schema) == Hello::Check::foreign;
+    bool const sniff   = Hello::mayBe(std::span{helloBytes}.first(2)) == std::nullopt
+                      && Hello::mayBe(std::span{alien}.first(1)) == false
+                      && Hello::mayBe(helloBytes) == true;
+    bool const good    = same && update && foreign && sniff;
+    judge(good);
+    UC_LOG_I("AGLIO|PREAMBLE|schema {:#x}|same:{}|other schema:{}|foreign:{}|prefix sniff:{}|{}",
+             schema,
+             same,
+             update,
+             foreign,
+             sniff,
+             verdict(good));
+}
+
+// ---- fixed bytes and borrowed bytes, strict framing ----------------------------------------------------
+using Wire::Chunk;
+static_assert(aglio::maxSerializedSizeV<Chunk,
+                                        Size_t>
+              == 2 + 4 + 2 + 32);
+
+void strictFraming() {
+    std::array<std::byte, 20> payload{};
+    for(std::size_t i = 0; i < payload.size(); ++i) { payload[i] = static_cast<std::byte>(i * 3); }
+    Chunk const sent{.tag = {}, .offset = 0x1000, .data = {payload}};
+
+    // packed into memory the caller owns, never past it
+    std::array<std::byte, 48> memory{};
+    aglio::SpanBuffer         out{memory};
+    bool const packed = Packager::pack(out, sent) && out.size() == Packager::packedSize(sent);
+    auto const frame  = std::span<std::byte const>{out.written()};
+
+    // every cut short of the whole: needMore, wanting the header until it is there, then the frame
+    std::size_t needMore = 0;
+    for(std::size_t cut = 0; cut < frame.size(); ++cut) {
+        Chunk             c{};
+        auto const        r = Packager::take(frame.first(cut), c);
+        std::size_t const want
+          = cut < Packager::frameHeaderSize ? Packager::frameHeaderSize : frame.size();
+        if(!r && r.error().kind == aglio::TakeErrorKind::needMore && r.error().wanted == want
+           && Packager::wanted(frame.first(cut)) == want)
+        {
+            ++needMore;
+        }
+    }
+
+    // the whole frame: taken, its data a view into `memory`
+    Chunk             got{};
+    auto const        taken  = Packager::take(frame, got);
+    std::size_t const dataAt = Packager::frameHeaderSize + 2 + 4 + sizeof(Size_t);
+    bool const        view   = taken && *taken == frame.size() && got == sent
+                            && got.data.bytes.data() == std::span{memory}.subspan(dataAt).data();
+
+    // a header announcing more than maxSize: tooLong before any body byte arrives
+    auto const head = aglio::bytesOf<Size_t>(std::tuple<std::uint16_t, Size_t>{0x55AA, 250});
+    auto const crc  = aglio::bytesOf<Size_t>(Protocol::Crc::calc(head));
+    std::array<std::byte, 6> header{};
+    std::ranges::copy(head, header.begin());
+    std::ranges::copy(crc, std::next(header.begin(), 4));
+    Chunk      c{};
+    auto const big = Packager::take(header, c);
+    bool const tooLong
+      = !big && big.error().kind == aglio::TakeErrorKind::tooLong && big.error().wanted == 6 + 250;
+
+    // a flipped body bit: malformed, nothing skipped
+    std::array<std::byte, 48> damaged = memory;
+    damaged[frame.size() - 3] ^= std::byte{0x10};
+    auto const bad       = Packager::take(std::span{damaged}.first(frame.size()), c);
+    bool const malformed = !bad && bad.error().kind == aglio::TakeErrorKind::malformed;
+
+    bool const good = packed && needMore == frame.size() && view && tooLong && malformed;
+    judge(good);
+    UC_LOG_I(
+      "AGLIO|TAKE|{} B frame|needMore at {} of {} cuts|data a view into the frame:{}|tooLong from "
+      "the "
+      "header:{}|malformed:{}|{}",
+      frame.size(),
+      needMore,
+      frame.size(),
+      view,
+      tooLong,
+      malformed,
+      verdict(good));
+
+    // a whole buffer is one value, or nothing
+    Bytes<16>  buffer;
+    bool const encoded = aglio::encode<Size_t>(buffer, Wire::Ping{7});
+    Wire::Ping ping{};
+    bool const decoded = aglio::decode<Size_t>(buffer, ping) && ping == Wire::Ping{7};
+    buffer.push_back(std::byte{0});
+    bool const extra = !aglio::decode<Size_t>(buffer, ping);
+    bool const codec = encoded && decoded && extra;
+    judge(codec);
+    UC_LOG_I("AGLIO|CODEC|encode:{}|decode:{}|a byte too many refused:{}|{}",
+             encoded,
+             decoded,
+             extra,
+             verdict(codec));
+}
+
+// ---- the receive side written once ---------------------------------------------------------------------
+// A reliable stream (TCP, USB): the other end's preamble, then three requests, arriving 7 bytes per read
+// straight into the inbox's own room. Its storage holds 40 bytes: the frames have to leave as they come.
+void inbox() {
+    Bytes<128> wire;
+    wire.insert(wire.end(), helloBytes.begin(), helloBytes.end());
+    std::array<Wire::Request, 3> const sent{
+      Wire::Request{Wire::Ping{1}},
+      Wire::Request{Wire::SetLed{Wire::Mode::blink, {4, 5, 6}, std::chrono::milliseconds{100}}},
+      Wire::Request{Wire::SetName{Kvasir::StaticString<16>{"kitchen-window-1"}}}};
+    bool packed = true;
+    for(auto const& r : sent) { packed = Packager::pack(wire, r) && packed; }
+
+    aglio::Inbox<Packager, Bytes<40>> box;
+    std::array<Wire::Request, 3>      got{};
+    std::size_t                       count   = 0;
+    std::size_t                       reads   = 0;
+    std::size_t                       at      = 0;
+    bool                              greeted = false;
+    bool                              broken  = false;
+    while(at < wire.size() && !broken) {
+        auto const        room = box.writable(7);
+        std::size_t const n    = std::min(room.size(), wire.size() - at);
+        std::ranges::copy(std::span{wire}.subspan(at, n), room.begin());
+        box.commit(n);
+        at += n;
+        ++reads;
+        if(!greeted) {
+            if(box.pending().size() < Hello::size) { continue; }
+            greeted
+              = Hello::check(box.pending().first<Hello::size>(), schema) == Hello::Check::same;
+            broken = !greeted;
+            box.consume(Hello::size);
+        }
+        while(count < got.size()) {
+            auto const r = box.take(got[count]);
+            if(!r) {
+                broken = r.error().kind != aglio::TakeErrorKind::needMore;
+                break;
+            }
+            ++count;
+        }
+    }
+    // the last request's frame stays the caller's until the next call (a BytesView in it stays valid): it is
+    // still pending, and the next take, unpack or consume drops it - or release(), now
+    bool const lastKept = box.pending().size() == Packager::packedSize(sent[2]);
+    box.release();
+    bool const received = packed && greeted && !broken && count == 3 && got == sent && lastKept
+                       && box.pending().empty();
+
+    // a frame the storage cannot hold: tooLong at once, not a wait for bytes that cannot come
+    aglio::Inbox<Packager, Bytes<16>> small;
+    Bytes<32>                         one;
+    packed                     = Packager::pack(one, sent[2]);
+    std::size_t const accepted = small.append(one);
+    Wire::Request     r{};
+    auto const        e       = small.take(r);
+    bool const        tooLong = packed && accepted == 16 && small.full() && !e
+                             && e.error().kind == aglio::TakeErrorKind::tooLong
+                             && e.error().wanted == one.size();
+
+    bool const good = received && tooLong;
+    judge(good);
+    UC_LOG_I(
+      "AGLIO|INBOX|{} B in {} reads of 7 into 40 B|preamble:{}|requests:{}|a {} B frame into 16 "
+      "B:{}|{}",
+      wire.size(),
+      reads,
+      greeted,
+      count,
+      one.size(),
+      tooLong ? std::string_view{"tooLong"} : std::string_view{"NOT REFUSED"},
+      verdict(good));
+}
+
 // One command through pack and unpack, timed.
 void cost() {
     constexpr std::uint32_t rounds = 1000;
@@ -650,6 +889,9 @@ int main() {
     packLimits();
     worstCase();
     builtByTheCompiler();
+    preamble();
+    strictFraming();
+    inbox();
     cost();
 
     UC_LOG_I("AGLIO|REPORT|{}", report);

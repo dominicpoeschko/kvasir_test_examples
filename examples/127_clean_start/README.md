@@ -91,6 +91,6 @@ for i in $(seq 50); do python3 $K reset $B $T; python3 $K wait-for $B $T 'CLEAN\
 - **Interrupts masked before a start without a reset**: a debugger or bootloader that starts the image with PRIMASK
   clear and an exception pending has it taken before the entry's first instruction - with a stale MSPLIM a STKOF
   lockup. No image code runs before it, so whoever starts an image without a reset masks interrupts first.
-- **Each jump is announced** (`Kvasir::AnnouncedReset::announce(200)`, a 100 ms pause without a printer): the start
+- **Each jump is announced** (`Kvasir::AnnouncedReset::announce(200ms)`, a 100 ms pause without a printer): the start
   after a jump builds the RTT control block anew, and a probe read in flight would write its old read offset back
   over it - stale lines, `corrupted data` and `resync` messages in the printer.

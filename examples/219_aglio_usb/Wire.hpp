@@ -12,6 +12,7 @@
 
 #include <aglio/packager.hpp>
 #include <aglio/serializer.hpp>
+#include <aglio/shape.hpp>
 #include <array>
 #include <bit>
 #include <chrono>
@@ -190,7 +191,10 @@ inline constexpr std::uint16_t caseCount{static_cast<std::uint16_t>(caseNames.si
 /// The cases whose bools the host sends back as bytes that are neither 0 nor 1.
 constexpr bool isBoolCase(std::uint16_t number) { return number == 7 || number == 8; }
 
-inline constexpr std::uint32_t helloMagic{0x494C'4741U};   // "AGLI"
+/// Wire<...>::shape, the same from the board's containers and the host's, from libc++ on a Cortex-M and libstdc++ on
+/// x86-64, with a signed and an unsigned plain char: both ends compile only with this value (Device.hpp checks it). A
+/// change to a message changes it - set the value the compiler names.
+inline constexpr std::uint64_t wireShape{0x27C3'AD28'3613'DDBC};
 
 // ---- everything with a container or a bool in it ------------------------------------------------------------------
 // C: the container family. Bool: `bool` - or, on the host only, std::uint8_t: the same bytes on the wire, but a byte
@@ -289,11 +293,12 @@ struct Wire {
                                  Nested,
                                  Empty>;
 
-    /// The host asks for a run.
+    /// The host asks for a run: "AGLI" (a frame that starts otherwise is no Hello - aglio refuses to read it), then
+    /// the shape of the wire it speaks (`shape` below). The board starts a run only for its own shape.
     struct Hello {
-        std::uint32_t magic;
-        std::uint16_t cases;
-        bool          operator==(Hello const&) const = default;
+        aglio::Constant<"AGLI"> magic{};
+        std::uint64_t           shape{};
+        bool                    operator==(Hello const&) const = default;
     };
 
     /// One value, with its place in the run: board to host, and the host's own encoding of it back.
@@ -313,6 +318,11 @@ struct Wire {
     };
 
     using Frame = std::variant<Hello, Case, Summary>;
+
+    /// The wire as aglio sees it (aglio/shape.hpp): every type's kind, width and field names, the order of every
+    /// variant and struct, aglio's encoding rules - not the container family (a static vector and a std::vector hash
+    /// alike), not the values. Equal at both ends, or they cannot read each other; `wireShape` pins it.
+    static constexpr std::uint64_t shape = aglio::shapeHashV<std::uint16_t, Frame>;
 
     /// `true`, in the forms a byte can take: for a real bool there is one, for the host's byte four.
     static constexpr Bool yes(unsigned form) {

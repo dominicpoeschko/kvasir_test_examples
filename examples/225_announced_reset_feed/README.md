@@ -27,7 +27,7 @@ poll of the wait feeds it.
   wait times out after more than twice the watchdog's timeout, and the chip runs on.
 - **Step 1, not fed**: the same wait with a `Feed` that does nothing, as an image without the binding waits. The
   watchdog resets the chip in the middle of it, and the next boot's reset cause is the watchdog's timeout. The real
-  printer is asked to stay away first (`announce(1000)`), as before every reset of the chip's own (90).
+  printer is asked to stay away first (`announce(1s)`), as before every reset of the chip's own (90).
 
 ## Running it
 

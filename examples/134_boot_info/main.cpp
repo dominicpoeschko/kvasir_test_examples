@@ -131,7 +131,7 @@ int main() {
 
     // A printer reads the whole image right after it arms; a flash operation then can wedge the QMI (107's note).
     // explicit_buy should not touch flash on an image that is no trial, but it may.
-    if(Kvasir::AnnouncedReset::waitForPrinter(3'000'000)) {
+    if(Kvasir::AnnouncedReset::waitForPrinter(3s)) {
         auto const until = Clock::now() + 500ms;
         while(Clock::now() < until) {}
     }

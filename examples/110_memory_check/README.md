@@ -43,7 +43,7 @@ the DONE line.
 
 ```bash
 K=Kvasir_SDK/tools/kvasir_bench.py B=test_examples/build_pico T=110_memory_check_sanitize
-JLINK_PROBE=EDU python3 $K printer start $B $T           # the Feather: build, "Base Black"
+python3 $K printer start $B $T --jlink "<your J-Link>"           # the Feather: build, "Base Black"
 python3 $K flash $B $T
 python3 $K wait-for $B $T 'MEM\|DONE' --timeout 120
 python3 $K ub $B $T

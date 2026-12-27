@@ -17,7 +17,7 @@ the gfx library. The Kvasir take on pico-examples' `ssd1306_i2c`.
   SSD1306 layout, eight vertical pixels a byte) and hand it to the driver. `frame()`
   returns false without drawing while the previous frame is still on the wire.
 - **The drawing API**: `clear`, `rect`, `fillCircle`, and `Text::draw` with a literal
-  checked against the face at compile time (`Sans::Lit<"Hello, Kvasir">`) or a
+  checked against the face at compile time (`Sans::lit<"Hello, Kvasir">`) or a
   `Sans::Line` composed at run time (`push`, `pushInt`).
 - **`gfx::MonoCrispTraits`**: coverage thresholded instead of dithered, which is what
   small text on a one-bit panel wants.

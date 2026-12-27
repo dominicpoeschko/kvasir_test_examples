@@ -47,7 +47,7 @@ product side: the same paths, a handler of its own that reboots.
 ## Running it
 
 ```
-JLINK_PROBE=... python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 81_panic_halt_sanitize
+python3 Kvasir_SDK/tools/kvasir_bench.py printer start test_examples/build 81_panic_halt_sanitize --jlink "<your J-Link>"
 python3 Kvasir_SDK/tools/kvasir_bench.py flash test_examples/build 81_panic_halt_sanitize
 # write 4 into `request` (its address: llvm-nm build/81_panic_halt_sanitize.elf | grep request)
 python3 -c 'import sys; sys.path.insert(0, "Kvasir_SDK/uc_log/tools"); import uc_log_client as c; \

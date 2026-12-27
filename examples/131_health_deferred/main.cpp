@@ -227,12 +227,12 @@ int main() {
     bool const tourBoot = cause == Kvasir::PM::ResetCause::watchdogTimer
                        && tour.magic == Tour::magicValue && tour.expect == Tour::expectValue;
     tour.expect         = 0;
-    if(tourBoot) { (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000); }
+    if(tourBoot) { (void)Kvasir::AnnouncedReset::waitForPrinter(3s); }
 
     auto const previous = tourBoot ? static_cast<Step>(tour.step) : Step::start;
     switch(previous) {
     case Step::start:
-        (void)Kvasir::AnnouncedReset::waitForPrinter(3'000'000);
+        (void)Kvasir::AnnouncedReset::waitForPrinter(3s);
         tour.magic = Tour::magicValue;
         tour.ok    = 0;
         tour.fail  = 0;

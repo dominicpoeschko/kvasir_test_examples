@@ -69,7 +69,7 @@ constexpr auto refCeilingKhz
 // raised 2.5x for HIGH and 2x for the drives, over DIV 2, to clk_ref's 25 MHz ceiling
 constexpr std::uint32_t decryptionStageRefDiv = 20;
 
-// the sixth sector from the flash's end: 15 and 107 use the last two and the fifth, i2c_testing the fourth and third
+// the sixth sector from the flash's end: 15 and 107 use the last two and the eleventh, i2c_testing the fourth and third
 using Scratch = Kvasir::Flash::Region<HW::Board::flashBytes - 6 * Kvasir::Flash::sectorSize, 1>;
 
 std::uint32_t ok   = 0;

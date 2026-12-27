@@ -19,8 +19,8 @@ off the next fault; the last boot prints `FAULTREC|DONE|ok=..|failed=..|skipped=
   (`Kvasir::Fault::lastStack<256>`). Written by the fault handler's entry **before** the clean-up action
   runs, and in images without uc_log too.
 - **`Kvasir::Boot::takePrevious()` and the record formatters**: the records taken once at boot and printed
-  through `Kvasir::Fault::logFault(Fault::FullRecord)` (three lines: status registers, frame, the rest) and
-  `Kvasir::Panic::logPanic(Panic::FullRecord)` (one line)
+  through `Kvasir::Fault::logFault(Fault::FullRecord)` (three lines: status registers, frame, the rest; on a core with
+  fault status registers a fourth that names the fault) and `Kvasir::Panic::logPanic(Panic::FullRecord)` (one line)
   (`kvasir/Runtime/CrashLog.hpp`) - the one copy of each text, the same lines `logBoot(cause, previous)` prints. Code
   that takes a record itself (a boot guard, a product's own report) formats it with them.
 - **`Kvasir::Persistent<T, Tag>`** (`kvasir/Util/Persistent.hpp`), what the records are made of: a value in
@@ -50,6 +50,7 @@ Feather RP2350, `96_fault_records_sanitize` (2026-10-04, step 4 added 2026-10-17
 
 ```
 the run before this one ended in a fault on core 0 (1 since the last report, this is the first): CFSR 0x00010000 HFSR 0x00000000 ...
+  type(usageFault) forced(false) info(undefinedInstruction) address(none)
 FAULTREC|CHECK|0|udf|ok|cfsr=0x00010000|bfar=0xe000ed38|pc=0x100025c0|sp=0x20078eb4|stack=256B from 0x20078eb4
 FAULTREC|CHECK|1|load from 0x30000000|ok|cfsr=0x00008200|bfar=0x30000000|pc=0x10002622|sp=0x20078eb4|stack=256B from 0x20078eb4
 FAULTREC|CHECK|2|ldrd at an odd address|ok|cfsr=0x01000000|bfar=0xe000ed38|pc=0x100025ea|sp=0x20078eb4|stack=256B from 0x20078eb4
@@ -59,6 +60,9 @@ FAULTREC|CHECK|4|udf with PSP at 0x30000020|ok|cfsr=0x00011000|bfar=0xe000ed38|p
 FAULTREC|CHECK|crc|stored true / one bit flipped false|ok
 FAULTREC|DONE|ok=6|failed=0|skipped=0
 ```
+
+The boot report names each of the five faults so (`Fault::Core::logRecorded`); the line is newer than this run and
+written here from the CFSR shown. The M0+ has no fault status registers and no such line.
 
 Pico (RP2040), the same image for the M0+:
 

@@ -20,7 +20,9 @@ line carries the boot's number.
   `Kvasir::Core::Debug::isDebuggerConnected()`, as psu302 has) silently drops every line written while it is clear,
   and a printer's own reset or flash clears it until its next session connects: on the Feather from the first
   millisecond to 37..85 ms after the boot (16 of 16 printer resets and flashes, 2026-10-06). The examples use
-  `uc_log::AlwaysAttached` and lose nothing.
+  `uc_log::AlwaysAttached` and lose nothing. Through a Kvasir probe (Pico 2 W, 2026-12-06): behind the printer's
+  flash and `reset` set at boot, 0 edges (the probe keeps it across the printer's reconnect); behind `reset --line`
+  clear at boot (the line's cold reset clears it) and set at 30.1 / 30.8 ms (2 of 2 runs, one edge each).
 - The boot report (`Kvasir::Boot::Report<>` in the Startup list) as the first line, before `main` and its banner.
 
 ## Wiring

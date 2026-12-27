@@ -104,7 +104,7 @@ void logBootType(std::string_view when,
              Kvasir::Flash::xipBase,
              HW::Board::flashBytes,
              workarea.size());
-    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3'000'000));
+    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3s));
     Kvasir::Bootrom::chainImageOrReboot(Kvasir::Flash::xipBase,
                                         HW::Board::flashBytes,
                                         std::bit_cast<std::uintptr_t>(workarea.data()));
@@ -113,7 +113,7 @@ void logBootType(std::string_view when,
 [[noreturn]] void stepChained() {
     // no reset came for the printer to see: it finds this run's log once it is listening again (a short run that
     // reboots at once passes unread otherwise)
-    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3'000'000));
+    static_cast<void>(Kvasir::AnnouncedReset::waitForPrinter(3s));
     auto const until = Clock::now() + 500ms;
     while(Clock::now() < until) {}
     auto const info = Kvasir::Bootrom::bootInfo();
@@ -122,7 +122,7 @@ void logBootType(std::string_view when,
           "BOOT_INFO: the boot type carries the CHAINED flag");
     judge(tour.runs == 2, "no reset between: the run counter in .noInit counted on");
     tour.step = 2;
-    static_cast<void>(Kvasir::AnnouncedReset::announce(2'000));
+    static_cast<void>(Kvasir::AnnouncedReset::announce(2s));
     Kvasir::Chip::reboot();
 }
 
