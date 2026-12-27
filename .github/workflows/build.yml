@@ -4,13 +4,8 @@
 #
 # The SDK and the packages are sibling checkouts of this repository, the layout CMakeLists.txt
 # and the justfile assume (KVASIR_ROOT=../Kvasir_SDK, CHIP_ROOT=../chip_rp2350, ../chip_rp2040
-# computed for the RP2040 boards, ../kvasir_devices - which carries the network stack -, ../gfx
-# optional). They are public: their checkouts need no token.
-#
-# TODO(dominic): gfx has no remote on the bench (a local repository only). Without it the tree
-#                builds, but loses 17, 18, 20 and 30 - the configure says so. Push it, fill in
-#                the repository name marked below, and drop `continue-on-error` from its
-#                checkout step.
+# computed for the RP2040 boards, ../kvasir_devices - which carries the network stack -, ../gfx).
+# They are public: their checkouts need no token.
 name: Build
 
 on:
@@ -118,13 +113,15 @@ jobs:
           path: kvasir_devices
           submodules: recursive
 
-      - name: Checkout gfx (optional, see the TODO at the top)
-        continue-on-error: true
+      # the examples that draw; its font encoder (mcufont) needs freetype, which the image has not
+      - name: Checkout gfx
         uses: actions/checkout@v7
         with:
-          repository: kvasir-io/gfx # TODO(dominic): the real remote
+          repository: dominicpoeschko/gfx
           path: gfx
-          submodules: recursive
+
+      - name: Install freetype
+        run: pacman -Syu --noconfirm --disable-download-timeout --needed freetype2
 
       - name: Configure git safe directories
         run: git config --global --add safe.directory '*'

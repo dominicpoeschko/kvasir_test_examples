@@ -26,7 +26,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 diag=': (warning|error|fatal error):|^FAILED:|^ninja: (error|build stopped)'
 echo "Building ${BUILD_TARGET} in ${BUILD_DIR}..."
 set +e
-out=$(cmake --build "${BUILD_DIR}" --target "${BUILD_TARGET}" --parallel 2>&1)
+# as many jobs as cores: a bare --parallel is no limit at all for make (a CI runner ran out of memory)
+out=$(cmake --build "${BUILD_DIR}" --target "${BUILD_TARGET}" --parallel "$(nproc)" 2>&1)
 rc=$?
 set -e
 if [ $rc -ne 0 ]; then
