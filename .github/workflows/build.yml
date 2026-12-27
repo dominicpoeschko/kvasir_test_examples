@@ -5,11 +5,8 @@
 # The SDK and the packages are sibling checkouts of this repository, the layout CMakeLists.txt
 # and the justfile assume (KVASIR_ROOT=../Kvasir_SDK, CHIP_ROOT=../chip_rp2350, ../chip_rp2040
 # computed for the RP2040 boards, ../kvasir_devices - which carries the network stack -, ../gfx
-# optional). They are private, so every checkout below needs a token that can read them.
+# optional). They are public: their checkouts need no token.
 #
-# TODO(dominic): create a fine-grained PAT (or a deploy key per repository) with read access to
-#                kvasir-io/Kvasir_SDK, chip_rp2350, chip_rp2040 and kvasir_devices and store it
-#                as the repository secret KVASIR_SIBLINGS_TOKEN.
 # TODO(dominic): gfx has no remote on the bench (a local repository only). Without it the tree
 #                builds, but loses 17, 18, 20 and 30 - the configure says so. Push it, fill in
 #                the repository name marked below, and drop `continue-on-error` from its
@@ -51,7 +48,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/Kvasir_SDK
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: Kvasir_SDK
           submodules: recursive
 
@@ -59,7 +55,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/kvasir_devices
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: kvasir_devices
           submodules: recursive
 
@@ -97,7 +92,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/Kvasir_SDK
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: Kvasir_SDK
           submodules: recursive
 
@@ -105,7 +99,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/chip_rp2350
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: chip_rp2350
           submodules: recursive
 
@@ -115,7 +108,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/chip_rp2040
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: chip_rp2040
           submodules: recursive
 
@@ -123,7 +115,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/kvasir_devices
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: kvasir_devices
           submodules: recursive
 
@@ -132,7 +123,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kvasir-io/gfx # TODO(dominic): the real remote
-          token: ${{ secrets.KVASIR_SIBLINGS_TOKEN }}
           path: gfx
           submodules: recursive
 
