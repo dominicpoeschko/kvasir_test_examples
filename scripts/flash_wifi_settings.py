@@ -52,7 +52,7 @@ def end_by_exception():
 
 
 def jlink_script(reset_script: str) -> str:
-    """The tree's reset script (probe, connect, the chip's connect commands, `r`, `h`, then `r`, `g`, `q`) with the
+    """The tree's reset script (connect, the chip's connect commands, `r`, `h`, then `r`, `g`, `q`) with the
     download behind its first halt: how the SDK's flash_<target> scripts are built (cmake/jlink.cmake)."""
     lines = reset_script.splitlines()
     for i in range(len(lines) - 1):
@@ -62,12 +62,24 @@ def jlink_script(reset_script: str) -> str:
         "the tree's reset script has no reset and halt to load behind")
 
 
-def option(args_file: str, name: str) -> str:
-    """The value of `name` in a printer argument file (one argument a line)."""
+def run_jlink(command: list, cwd: str, show: bool = True) -> int:
+    """JLinkExe's exit code, or 1 where it stopped before the script's `q`: at a question it ends with 0."""
+    done = subprocess.run(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace")
+    if show:
+        print(done.stdout, end="", flush=True)
+    whole = any(line.strip() == "J-Link>q" for line in done.stdout.splitlines())
+    return done.returncode if done.returncode or whole else 1
+
+
+def option(args_file: str, name: str, without: str | None = None) -> str:
+    """The value of `name` in a printer argument file (one argument a line); without it `without`, or an error."""
     lines = args_file.splitlines()
     try:
         return lines[lines.index(name) + 1]
     except (ValueError, IndexError):
+        if without is not None:
+            return without
         raise ValueError(f"no {name} in the tree's argument file") from None
 
 
@@ -90,16 +102,22 @@ def store(args) -> int:
             arguments = Path(args.args_file).read_text(encoding="utf-8")
             (Path(d) / SCRIPT).write_text(jlink_script(
                 Path(args.reset_script).read_text(encoding="utf-8")), encoding="utf-8")
-            jlink = [args.jlink, "-If", "SWD", "-Device", option(arguments, "--device"), "-Speed",
+            address, name = (option(arguments, o, "")
+                             for o in ("--host", "--probe"))
+            probe = ["-IP", address] if address else [
+                "-USB", name] if name else []
+            jlink = [args.jlink, *probe, "-If", "SWD", "-Device", option(arguments, "--device"), "-Speed",
                      option(arguments, "--speed"), "-ExitOnError", "1", "-NoGui", "1", "-CommandFile"]
             command = [*jlink, SCRIPT]
-        code = subprocess.run(command, cwd=d).returncode
+        if args.probe_tool:
+            code = subprocess.run(command, cwd=d).returncode
+        else:
+            code = run_jlink(command, d)
     if code and not args.probe_tool:
         # the commander stopped at the failure, behind the script's halt: let the board's image run on
         reset = os.path.abspath(args.reset_script)
-        again = subprocess.run(
-            [*jlink, reset], cwd=os.path.dirname(reset), stdout=subprocess.DEVNULL)
-        print("wifi settings: " + ("the board was reset and runs on" if again.returncode == 0
+        again = run_jlink([*jlink, reset], os.path.dirname(reset), show=False)
+        print("wifi settings: " + ("the board was reset and runs on" if again == 0
                                    else "the board could not be reset either"), flush=True)
     print("wifi settings: stored, the board starts again" if code == 0
           else f"wifi settings: NOT stored, {Path(command[0]).name} ended with {code}", flush=True)
@@ -124,6 +142,8 @@ if os.path.exists({hex!r}):   # not the reset behind a failure
 if {ends}:
     os.kill(os.getppid(), {ends})
     time.sleep(20)   # its caller ends it long before
+if not {stops}:
+    print("J-Link>q")
 sys.exit({code})
 """
 
@@ -150,7 +170,7 @@ def self_test(writer: str) -> int:
         private.chmod(0o600)
         reset = root / "reset.jlink"
         reset.write_text(
-            'USB "A Probe"\nconnect\nw4 0x4001A004 0x01000000\nr\nh\nr\ng\nq', encoding="utf-8")
+            'connect\nw4 0x4001A004 0x01000000\nr\nh\nr\ng\nq', encoding="utf-8")
         arguments = root / "image.printer_args"
         arguments.write_text(
             "--device\nCHIP_0\n--speed\n2000\n--probe\nA Probe\n", encoding="utf-8")
@@ -158,12 +178,12 @@ def self_test(writer: str) -> int:
                         str(root / "want.hex")], check=True, stdout=subprocess.DEVNULL)
         want = (root / "want.hex").read_bytes()
 
-        def run(route, code=0, credentials=private, ends=0):
+        def run(route, code=0, credentials=private, ends=0, stops=False):
             """(exit code, what the flasher was given, everything printed) of one run."""
             out = Path(tempfile.mkdtemp(dir=root))
             flasher = out / "flasher"
             flasher.write_text(FAKE_FLASHER.format(python=sys.executable, out=str(out), hex=HEX, code=code,
-                                                   ends=int(ends)), encoding="utf-8")
+                                                   ends=int(ends), stops=stops), encoding="utf-8")
             flasher.chmod(flasher.stat().st_mode | stat.S_IXUSR)
             # a process of its own: what the writer says on stderr counts too. With the default signals, whatever a
             # shell in the background or nohup made of them
@@ -187,12 +207,15 @@ def self_test(writer: str) -> int:
                "J-Link: stored, and said")
         expect((out / HEX).read_bytes() == want, "J-Link: the writer's hex")
         expect((out / SCRIPT).read_text(encoding="utf-8").splitlines()
-               == ['USB "A Probe"', "connect", "w4 0x4001A004 0x01000000", "r", "h", f"loadfile {HEX}", "r", "h",
-                   "r", "g", "q"], "J-Link: the tree's probe and connect commands, the download, a reset")
-        jlink = ["-If", "SWD", "-Device", "CHIP_0", "-Speed", "2000", "-ExitOnError", "1", "-NoGui", "1",
+               == ["connect", "w4 0x4001A004 0x01000000", "r", "h", f"loadfile {HEX}", "r", "h",
+                   "r", "g", "q"], "J-Link: the tree's connect commands, the download, a reset")
+        jlink = ["-USB", "A Probe", "-If", "SWD", "-Device", "CHIP_0", "-Speed", "2000", "-ExitOnError", "1", "-NoGui", "1",
                  "-CommandFile"]
         expect(calls_of(out) == [[*jlink, SCRIPT]],
-               "J-Link: once, with the tree's device and speed")
+               "J-Link: once, with the tree's probe, device and speed")
+        code, out, printed = run("--jlink", stops=True)
+        expect(code == 1 and "NOT stored" in printed and "could not be reset either" in printed,
+               "J-Link: a script that stopped half way is no success, whatever the exit code says")
 
         code, out, printed = run("--probe-tool")
         expect(code == 0 and calls_of(out) == [["flash", "--args_file", str(arguments), "--hex_file", HEX]]
@@ -222,7 +245,7 @@ def self_test(writer: str) -> int:
                "a file others can read: nothing flashed")
 
         try:
-            jlink_script("USB\nconnect\n")
+            jlink_script("connect\n")
             expect(False, "a reset script without a halt is refused")
         except ValueError:
             pass
