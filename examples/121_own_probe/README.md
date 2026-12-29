@@ -24,6 +24,9 @@ The feature is the build's; the firmware only reports its boot and a heartbeat.
   `EXAMPLES_OWN_DEBUG_PROBE` (default: empty). With none of the three the example names the tree's probe, Kvasir
   probe or J-Link, and follows it through `just set-probe` and a changed `JLINK_PROBE`.
 - **A configure-time check** in CMakeLists.txt: every variant carries the example's probe, `01_blink` the tree's.
+- **What an image names is where its printer starts.** The printer's window (`just log`, the Debugger tab) lists the
+  J-Links and the Kvasir probes together and changes to any of them while it runs; the log goes on in the same window,
+  and `kvasir_bench.py` asks the printer which probe it is on now. The next printer starts with the image's probe again.
 - A probe named by **serial number** goes into the J-Link script unquoted (`USB 53002821`): JLinkExe takes a
   quoted value for a nickname and fails to connect (fixed in Kvasir_SDK `cmake/jlink.cmake` with this example).
 
