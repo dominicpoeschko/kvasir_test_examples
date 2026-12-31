@@ -90,7 +90,7 @@ A new example's record goes to the end of the fitting section of the fitting not
   looks (2026-12-05; notes/devices.md).
 - `scripts/{configure,build}.sh`: the cmake lines with the justfile's variables and defaults, for the container and CI
   (.github/workflows/build.yml: six boards, release_log, warning-free); scripts/container.sh the dev container.
-- **Remote since 2026-12-12** (dominic): `origin` = github.com/dominicpoeschko/kvasir_test_examples (private), local
+- **Remote since 2026-12-12** (dominic): `origin` = github.com/dominicpoeschko/kvasir_test_examples (public since 2026-12-31), local
   `master` tracks its `master` and sits on it since 2026-12-27 (root commit "init" = the tree of old local 692fac3; the
   60 commits before it: local branch `local-history-before-github`, never pushed). build.yml triggers there on a push to master and weekly (before: `act` only). Its cross-repo layer findings (an example using a chip's `Detail::` name) show only in the root `just
   layers` - run it after an example reaches into a package; propose no CI job here.

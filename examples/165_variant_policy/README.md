@@ -14,7 +14,7 @@ and the compile-time log floor the image was built with.
   A firmware that calls `target_configure_kvasir` itself gets the same policy; `VARIANT` is required.
 - **`kvasir_executable_variants(... VARIANTS debug release_log sanitize)`**: only the variants named are made (this
   example has no `release`; a release image has no log to show the line). `DEBUG_OPTIMIZATION <o>` sets debug's
-  optimisation (default `debug`; jbc and suntrace_pro build theirs for size), `OUT_TARGETS <var>` returns the targets
+  optimisation (default `debug`; some firmwares build theirs for size), `OUT_TARGETS <var>` returns the targets
   made (test_examples' `add_example` loops over it), every `target_configure_kvasir` keyword is forwarded as given.
 - **The effective log floor** is `uc_log::minLevel`: `UC_LOG_MIN_LEVEL` when the row sets one (`MIN_LOG_LEVEL_DEBUG`
   / `_RELEASE`, else `MIN_LOG_LEVEL`), otherwise `uc_log.hpp`'s default `trace` - there is no "no floor". test_examples
