@@ -198,3 +198,6 @@ kvasir_bench as usual. Stop the 116 printer first (one printer per board); put 1
   unmuted every 2 s. LRCK (GPIO11) is below BCLK (GPIO12), which `Pio::I2sOut` refuses, so the example has its own
   slave program with the two pins swapped. A `Kvasir::I2C::Device` in main needs its own `turn()`: the `MainLoop` hook
   turns the bus only. Built, not run: no such board on a probe.
+- **247_i2c_ktd2026** (2026-12-29): `Chips::Ktd2026` colours with `Flash{period, on, rise, fall}`, a scene every 5 s. F and
+  P build warning-free; **no board run** (no KTD2026 on a test_examples board), so the README's Expected log is from the
+  code. The data sheet's prose gives other period steps than its Reg1 table; the driver follows the table.

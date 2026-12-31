@@ -472,6 +472,9 @@ add_example(50_i2c_rtc)
 add_example(51_i2c_ht16k33)
 add_example(52_i2c_lcd1602)
 add_example(53_i2c_gps)
+# an RGB LED driver's own flash timer and ramps (kvasir_devices chips/Ktd2026.hpp): a colour with a period, an on-time,
+# a rise and a fall
+add_example(247_i2c_ktd2026)
 add_example(54_spi_bme280)
 add_example(55_spi_max7219)
 add_example(56_spi_flash)

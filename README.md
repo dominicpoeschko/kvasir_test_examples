@@ -292,6 +292,7 @@ boots: each boot judges the one before and sets off the next failure.
 | 51 | [i2c_ht16k33](examples/51_i2c_ht16k33) | **new** `Chips::Ht16k33`: a write-only chip, four seven-segment digits | HT16K33 backpack |
 | 52 | [i2c_lcd1602](examples/52_i2c_lcd1602) | **new** `Chips::Lcd1602`: an HD44780 behind a PCF8574, a row per transaction | LCD1602 I2C module |
 | 53 | [i2c_gps](examples/53_i2c_gps) | **new** `Chips::Pa1010d` + `Nmea`: a byte-stream chip, PMTK commands, GGA / RMC parsed | PA1010D |
+| 247 | [i2c_ktd2026](examples/247_i2c_ktd2026) | `Chips::Ktd2026`: an RGB LED that blinks and breathes by the part's own flash timer and ramps | KTD2026 with an RGB LED |
 | 77 | [uart_gps](examples/77_uart_gps) | **new** `Kvasir::Gnss::Nmea` / `Ubx` on a UART: byte-by-byte `push`, `abandon()` on an overrun, UBX-NAV-PVT enabled by `Ublox::cfgMsg` | a GNSS module on TX/RX |
 | 54 | [spi_bme280](examples/54_spi_bme280) | `SPI::Device` - the I2C chip-description engine on the queued SPI master - with `Chips::Bme280` and `Chips::Mpu9250`: two devices, two chip selects, their own modes and clocks on one bus | BME280 + MPU-9250 (SPI) |
 | 55 | [spi_max7219](examples/55_spi_max7219) | **new** `SPI::Max7219`: eight seven-segment digits, a shadow of the registers | MAX7219 module |

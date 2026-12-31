@@ -202,6 +202,7 @@ Kept by hand; `grep -l <name> examples/*/main.cpp` is the check.
 | the engine's read-back of every write group: `EngineDefaults::readBackInterval` / `readBackDelay` per device Config, a group's `readBack`, `verify()` (TMP1075 Config), what a lost register does (`configureAgain`: rewritten, or brought up again when the Init writes; `bringUps()` / `broughtUp()`) | 212 |
 | the engine's limit for a part that answers without a new sample: a read group's `staleAfter` (not valid, `Link::starting`, brought up again after 1, 2, 4, 8 limits) | kvasir_devices `Engine/DeviceCore.hpp`, `Engine/Engine.hpp`, `I2C/chips/` and `SPI/chips/` (accelerometers, gyroscopes, SCD4x) | 241 |
 | `Mcp9808::Limits` (a write group with items) | 49 |
+| `Ktd2026` flash and ramp timing (`Ktd2026::Flash`: period, on, rise, fall; `periodCode()`, `onCode()`, `rampCode()`) | 247 (build only; host test `light_test`) |
 | `I2C::Device` through its chip's table (default) vs `WithFeatures<Port, F>` with `EngineFeatures::directOps`; `Tca9548a` (Initial + read-back), `restart()`, `request<G>()` | 120 |
 | `Pa1010d` + `Nmea` (a byte-stream chip) | 53 |
 | `SPI::Device`, `SPI::Chips::Bme280`, `SPI::Chips::Mpu9250`, `SPIQueued` | 54 |
