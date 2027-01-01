@@ -56,7 +56,7 @@ jobs:
       - name: Build and run
         working-directory: test_examples
         run: |
-          cmake -S tests -B build_host -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          cmake -S tests -B build_host -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           cmake --build build_host
           ctest --test-dir build_host --output-on-failure
 
